@@ -81,6 +81,22 @@ class Settings(BaseSettings):
     # trade those codes back for the time.
     barcode_extra_scales: str = "0.6"
 
+    # The long edge of the picture the AI reader is sent.
+    #
+    # Was a hard-coded 1600 on the reasoning that providers downsample anyway,
+    # so a bigger upload "buys no accuracy". That was never measured, and the
+    # arithmetic says otherwise: a letter page at 1600px puts a REF line at
+    # about 12.6 pixels of glyph height, which is the bottom edge of what OCR
+    # reads reliably — and a real ticket came back with MO-MSFC-52/MF read as
+    # MO-MSC-52/MF, one character dropped.
+    #
+    #   1600 -> ~12.6px     2400 -> ~18.9px     2800 -> ~22px
+    #
+    # Tokens scale with pixels, so 2400 is ~2.25x the input cost of 1600 on
+    # the ticket image. On the open-weight reader that is cents a month; the
+    # History spend panel shows it either way. Lower it to trade back.
+    vision_max_edge: int = 2400
+
     # --- Supabase (Postgres + Storage) ---
     # Explicit, because the defaults are not ours to rely on and the storage
     # one bit: create_client() with no options leaves storage3 on its own

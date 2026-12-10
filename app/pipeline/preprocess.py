@@ -125,28 +125,50 @@ def cap_pixels(img, max_px: int = MAX_IMAGE_PIXELS):
     return out
 
 
-# What the vision models actually use. Every one of them downsamples a large
-# image server-side before looking at it, so uploading a 15 MP page buys no
-# accuracy — it buys upload time and, on some providers, tokens. Barcodes are
-# the opposite: they need every pixel we can give them. One stored image now
-# serves both, at full resolution, and this caps only the copy sent to the
-# model.
-VISION_MAX_EDGE = 1600
+# The long edge of the picture the AI reader is sent. See SETTINGS: this was a
+# hard-coded 1600 justified by "providers downsample anyway, so a bigger upload
+# buys no accuracy" — which was never measured and does not survive the
+# arithmetic. A letter page at 1600px gives a REF line about 12.6 pixels of
+# glyph height, the bottom edge of reliable OCR, and a real ticket came back
+# with one character dropped from its REF.
+#
+# Barcodes are the opposite problem and are served by the STORED image at full
+# resolution; this caps only the copy sent to the model.
+VISION_MAX_EDGE = 2400
 
 
-def for_vision(img, ext: str = ".jpg") -> bytes:
+def vision_max_edge() -> int:
+    """The configured cap, falling back to the constant."""
+    from app.config import settings
+
+    try:
+        n = int(getattr(settings, "vision_max_edge", 0) or 0)
+    except (TypeError, ValueError):
+        return VISION_MAX_EDGE
+    return n if 400 <= n <= 8000 else VISION_MAX_EDGE
+
+
+def for_vision(img, ext: str = ".jpg", native_edge: int | None = None) -> bytes:
     """The image as the model should receive it: long edge capped, re-encoded.
 
-    Never upscales — a small photo is sent as-is.
+    Never upscales. `native_edge` is how many pixels the ORIGINAL scan had on
+    its long edge, where that is known and smaller than the image we hold —
+    a PDF page box can stretch a 1551px scan across a render of 6211px, and
+    sending 2400 of those would be paying tokens for 1551px of information
+    blown up. Sizing to the smaller of the two is the point: spend the pixels
+    where there is something to read, and don't where there isn't.
     """
     if img is None:
         return b""
     h, w = img.shape[:2]
     longest = max(h, w)
-    if longest > VISION_MAX_EDGE:
+    cap = vision_max_edge()
+    if native_edge and native_edge > 0:
+        cap = min(cap, int(native_edge))
+    if longest > cap:
         import cv2
 
-        scale = VISION_MAX_EDGE / float(longest)
+        scale = cap / float(longest)
         img = cv2.resize(img, (max(1, int(w * scale)), max(1, int(h * scale))),
                          interpolation=cv2.INTER_AREA)
     return encode_image(img, ext)

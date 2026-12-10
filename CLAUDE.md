@@ -109,6 +109,21 @@ re-litigating, and open threads.
 - The Debug Console shows per-step durations (`step.ms`). Use it instead of
   asking whether something is "normal".
 
+## What the AI reader is sent (2.35.0)
+- **`VISION_MAX_EDGE` is 2400, and it is an ACCURACY setting, not a cost one.**
+  At the old 1600, a letter page put REF small print at ~12.6px of glyph height
+  — the bottom of reliable OCR, and the likely cause of `MO-MSFC-52/MF` being
+  read as `MO-MSC-52/MF`. 2400 gives ~18.9px. Cost: $0.53 -> $1.19 per thousand
+  tickets. Do not lower it to save money without re-checking REF accuracy.
+- `for_vision(..., native_edge=)` sizes to the real scan where a PDF stretched
+  a small one across a big page box. **Not wired for PDFs yet** —
+  `process_ticket` doesn't know the original scan size; it needs a migration or
+  a change to what is stored. Token saving only, no accuracy effect.
+- **Ruled out by measurement, do not retry:** rendering at native resolution
+  (worse), picking a "better" render size (no curve exists), cropping margins
+  (content is already 75-100% of the page), pooling contrast or sharpened
+  variants (+0 codes each).
+
 ## Barcodes and scan quality (2.34.0)
 - **One decode pass is a coin toss.** Sweeping render size is not a curve — the
   best size for one ticket is the worst for another. `BARCODE_EXTRA_SCALES`

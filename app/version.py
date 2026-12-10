@@ -5,9 +5,26 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.34.0"
+VERSION = "2.35.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.35.0",
+        "date": "2026-12-10",
+        "notes": [
+            "The AI reader now gets a bigger, sharper picture of each ticket. "
+            "It was being sent a 1600-pixel copy, which puts the small print "
+            "on a label at about 12 pixels tall — right on the edge of what "
+            "can be read, and the likely reason a REF came back as "
+            "MO-MSC-52/MF when the label says MO-MSFC-52/MF. It now gets "
+            "2400 pixels, which puts that text at about 19",
+            "This costs about a dollar more per thousand tickets. It can be "
+            "turned back down with one setting if that ever matters",
+            "Where a PDF has stretched a small scan across a huge page, the "
+            "app now sends the size the scan actually is rather than paying "
+            "to send it blown up",
+        ],
+    },
     {
         "version": "2.34.0",
         "date": "2026-12-10",

@@ -16,14 +16,14 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.34.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.35.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
 | Model | Family names from 2.28.0: `sonnet` / `opus` resolve to the newest release at run time. **The VPS `.env` pins `ANTHROPIC_MODEL=claude-sonnet-5-5` and wins**, so it stays pinned until that line is changed to `sonnet` |
 | Effort | `high` extraction (5.5 recalibrated the levels; `medium` was tuned against Sonnet 5). The separate initials call is gone (2.19.0) |
 | Schema | current through `db/11`. **`db/12_price_learning.sql` is NOT applied yet** — needed by 2.16.0 |
-| Tests | 557 passed, 2 skipped |
+| Tests | 564 passed, 2 skipped |
 | Learning stores | 2,410 facts, intact through the 2.12.0 migration |
 
 PRs this cycle, all merged: #33 (2.9.0), #34 (2.10.0), #35 (2.11.0),
@@ -138,6 +138,53 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### The sizing that DID matter was the picture the model gets (2.35.0)
+
+Andy asked again for automatic sizing. Five things were measured and ruled out
+first, and then the sixth was the one that mattered.
+
+**Ruled out, with numbers:**
+
+| idea | result |
+|---|---|
+| render at the page's native resolution | **worse** — 5→4, 4→2, 3→2, 4→3 codes |
+| pick a better render size | not a curve: 2400/3200/4000/4800 gave 1/1/3/1 on one file |
+| crop away margins and rescale | content is already **75-100%** of the page |
+| pool a contrast (CLAHE) variant | **+0 codes** |
+| pool a sharpened variant | **+0 codes** |
+
+After 2.34.0's pooling, all five real tickets sit at 4-5 codes and nothing
+further moves them. Barcode-side sizing is finished; we appear to be finding
+every code present.
+
+**The one that mattered: `VISION_MAX_EDGE`.** It was a hard-coded 1600 on the
+reasoning that "every provider downsamples a large image anyway, so uploading
+more buys no accuracy". That was never measured, and the arithmetic does not
+support it. A letter page at 1600px puts a REF line at about **12.6 pixels** of
+glyph height — the bottom edge of reliable OCR — and every ticket arrives at
+exactly that size, because the cap is on the long edge and tickets are all
+roughly letter-shaped. It is the obvious candidate for the real misread Andy
+hit: `MO-MSFC-52/MF` read as `MO-MSC-52/MF`, one character dropped.
+
+    1600 -> ~12.6px      2400 -> ~18.9px      2800 -> ~22px
+
+Default is now 2400, configurable (`VISION_MAX_EDGE`). Cost, since tokens scale
+with area: **$0.53 -> $1.19 per thousand tickets** on the open-weight reader,
+and $0.005 -> $0.012 per *escalated* ticket on Sonnet. The spend panel shows it.
+
+`for_vision` also takes `native_edge`: where a PDF page box has stretched a
+1551px scan across a 6211px render, sending 2400 of those pixels is paying for
+1551px of information blown up. **Not yet wired for PDFs** — `process_ticket`
+loads the stored image and no longer knows what the original scan was, and
+carrying it needs either a migration or a change to what gets stored. The
+parameter exists and is tested; the accuracy half of this release does not
+depend on it.
+
+**What is NOT claimed:** that 2400 fixes the REF misread. That needs a real
+model call on a real ticket, which cannot be run from here. The arithmetic and
+the observed error agree, the lever now exists, and the Debug Console A/Bs it
+in two minutes.
 
 ### There is no right size to render at — pool instead (2.34.0)
 
