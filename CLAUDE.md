@@ -109,6 +109,17 @@ re-litigating, and open threads.
 - The Debug Console shows per-step durations (`step.ms`). Use it instead of
   asking whether something is "normal".
 
+## Uploads and PDFs (2.33.0)
+- **Report per FILE, never per batch.** The upload card used to print the first
+  failure's message for the whole batch (`failed.find(t => t.error)`), so five
+  different failures read as one. If you add a bulk operation, give each item
+  its own line.
+- **`pdf.quality_warnings()`** warns when a page's declared size forces the
+  render below `BARCODE_MIN_DPI` (300, from 2.24.0's measurement that 200 DPI
+  lost a DataMatrix code 400 DPI read). Oversized pages are real production
+  traffic (30x41 in). They are a WARNING, not an error — the ticket extracts,
+  it just reads worse — and the note goes on the ticket, not only the card.
+
 ## Uploads and PDFs (2.32.1)
 - **The browser sends a manifest of file sizes; `/images` compares it.** A short
   upload is reported as bytes lost in transit and is NOT parsed — parsing half a

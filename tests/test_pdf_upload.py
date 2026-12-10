@@ -302,3 +302,74 @@ def test_a_short_upload_is_not_parsed_at_all():
         files=[("files", ("t.pdf", good[:100], "application/pdf"))],
         data={"manifest": _manifest([("t.pdf", len(good))])})
     assert "PDFium" not in r.json()["tickets"][0]["error"]
+
+
+# ---------------------------------------------------------------------------
+# A page too big to read well is not a failure, and must not be silent
+#
+# A ticket scanned onto a 30 x 41 inch page extracts fine — it just gets
+# rendered at 156 DPI instead of 400 to fit in memory, and 2.24.0 measured that
+# 200 DPI loses DataMatrix codes that 400 DPI reads. So Lot and Expiry quietly
+# come back blank and somebody types them in by hand, never learning that
+# re-scanning would have filled them.
+#
+# Real file, real geometry: MO19781-A.pdf declares 2160 x 2960 pt.
+# ---------------------------------------------------------------------------
+def _pdf_sized(inches, n=1, base_dpi=100):
+    px = (round(inches[0] * base_dpi), round(inches[1] * base_dpi))
+    pgs = [Image.new("RGB", px, "white") for _ in range(n)]
+    b = io.BytesIO()
+    pgs[0].save(b, format="PDF", save_all=True, append_images=pgs[1:],
+                resolution=base_dpi)
+    return b.getvalue()
+
+
+def test_an_ordinary_page_is_not_warned_about():
+    """Crying wolf on every letter-size ticket would train people to ignore it."""
+    assert pdf.quality_warnings(_pdf_sized((8.5, 11.0))) == []
+    assert pdf.quality_warnings(_pdf_sized((8.5, 14.0))) == []      # legal
+
+
+def test_an_oversized_page_says_its_size_and_what_to_do():
+    [msg] = pdf.quality_warnings(_pdf_sized((30.0, 41.0)))
+    assert "30 x 41 inches" in msg
+    assert "DPI" in msg
+    assert "Re-scan" in msg and "letter size" in msg
+    assert "barcode" in msg.lower(), "it has to say what it costs, not just what it is"
+
+
+def test_the_warning_names_the_page_in_a_multi_page_pdf():
+    msgs = pdf.quality_warnings(_pdf_sized((30.0, 41.0), n=2))
+    assert len(msgs) == 2
+    assert msgs[0].startswith("Page 1 ") and msgs[1].startswith("Page 2 ")
+
+
+def test_the_threshold_is_where_barcodes_start_to_fail():
+    """2.24.0's measurement: 200 DPI read three of four codes, 400 read all
+    four. The number is from that, not from taste."""
+    assert 200 < pdf.BARCODE_MIN_DPI <= 400
+
+
+def test_an_unreadable_pdf_produces_no_quality_noise():
+    """It has its own diagnosis; two messages about one file is worse than one."""
+    assert pdf.quality_warnings(b"%PDF-1.4 and then nothing") == []
+    assert pdf.quality_warnings(_jpeg()) == []
+
+
+def test_the_warning_reaches_both_the_upload_card_and_the_ticket():
+    """The card is gone by the time somebody is filling in a blank Lot column
+    and wondering why, so the note has to live on the ticket too."""
+    from app.db import db
+
+    r = client.post("/images", files=[
+        ("files", ("MO19781-A.pdf", _pdf_sized((30.0, 41.0)), "application/pdf"))])
+    t = r.json()["tickets"][0]
+    assert t["status"] == "pending_review", "it still processes — this is not a failure"
+    assert "inches" in t["warning"]
+    assert any("inches" in str(f) for f in db.get_ticket(t["ticket_id"])["flags"])
+
+
+def test_a_normal_ticket_carries_no_warning():
+    r = client.post("/images", files=[
+        ("files", ("ok.pdf", _pdf_sized((8.5, 11.0)), "application/pdf"))])
+    assert "warning" not in r.json()["tickets"][0]

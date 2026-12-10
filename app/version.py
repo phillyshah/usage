@@ -5,9 +5,30 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.32.1"
+VERSION = "2.33.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.33.0",
+        "date": "2026-12-10",
+        "notes": [
+            "A ticket scanned onto an oversized page now says so, and says "
+            "what to do: 'This PDF is 30 x 41 inches — about 4x a letter "
+            "page. It had to be read at 156 DPI instead of 400, and barcodes "
+            "need about 300 DPI, so Lot and Expiry may come back blank. "
+            "Re-scan at letter size and upload it again.' It still "
+            "processes — it just reads worse, and you can now fix that",
+            "The note stays on the ticket as well as on the upload card, so "
+            "it is still there when somebody is filling in the blank column "
+            "and wondering why",
+            "The upload card now gives a reason PER FILE. It used to take the "
+            "first failure's message and print it once for the whole batch, "
+            "so five files failing for five reasons looked like five of the "
+            "same — which is exactly what happened last week",
+            "Other upload errors now name the file, its size and what the "
+            "contents look like",
+        ],
+    },
     {
         "version": "2.32.1",
         "date": "2026-12-10",

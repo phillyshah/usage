@@ -185,6 +185,22 @@ def _explain_db_error(exc: Exception) -> str:
     return f"Could not process the request: {exc}"
 
 
+def _file_context(filename: str, data: bytes) -> str:
+    """What the file was, appended to an error that does not already say.
+
+    "Could not process the request: <library noise>" is where a person stops
+    reading. The name, the size and what the bytes actually start with are the
+    three things that decide whether to retry, re-scan, or ask someone — and
+    they cost nothing to include.
+    """
+    kinds = {b"%PDF-": "a PDF", b"\xff\xd8\xff": "a JPEG photo",
+             b"\x89PNG": "a PNG image", b"PK\x03\x04": "a zip or Office file"}
+    what = next((v for k, v in kinds.items() if data.startswith(k)),
+                "an unrecognised format")
+    return (f" (file: {filename or 'unnamed'}, {len(data):,} bytes, "
+            f"looks like {what})")
+
+
 def _explain_ingest_error(exc: Exception) -> str:
     """Expiry-Log-flavored wrapper around the shared DB error explainer."""
     msg = str(exc)
@@ -271,13 +287,19 @@ async def upload_images(files: list[UploadFile] = File(...),
                 # render is what took the server down: each page is ingested and
                 # dropped before the next is rendered.
                 stem = (filename or "ticket").rsplit(".", 1)[0]
+                # Computed once for the document; each page's note goes on its
+                # own ticket, and all of them come back on the upload card.
+                notes = pdf.quality_warnings(data)
                 out = []
                 for n, page_bytes in enumerate(pdf.iter_page_images(data), start=1):
                     page_name = f"{stem}-p{n}"
+                    mine = [m for m in notes
+                            if m.startswith(f"Page {n} ") or m.startswith("This PDF")]
                     r = transient.retry(ingest_image, page_bytes, page_name,
-                                        batch["id"], label=page_name)
+                                        batch["id"], mine, label=page_name)
                     out.append({"ticket_id": r["ticket_id"], "status": r["status"],
-                                "filename": page_name})
+                                "filename": page_name,
+                                **({"warning": mine[0]} if mine else {})})
                     del page_bytes
                 if not out:
                     raise ValueError("Could not read this PDF (it may be empty or corrupt).")
@@ -299,9 +321,9 @@ async def upload_images(files: list[UploadFile] = File(...),
             return [{"ticket_id": None, "status": "error", "filename": filename,
                      "error": str(exc)}]
         except Exception as exc:
-            log.exception("ingest failed for %s", filename)
+            log.exception("ingest failed for %s (%d bytes)", filename, len(data))
             return [{"ticket_id": None, "status": "error", "filename": filename,
-                     "error": _explain_db_error(exc)}]
+                     "error": _explain_db_error(exc) + _file_context(filename, data)}]
 
     loop = get_event_loop()
     grouped = await gather(*[
