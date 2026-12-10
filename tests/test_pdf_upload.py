@@ -238,3 +238,67 @@ def test_a_good_pdf_still_uploads():
         ("files", ("MO19663-B.pdf", _pdf(2), "application/pdf"))])
     assert r.status_code == 202
     assert [t["status"] for t in r.json()["tickets"]] == ["pending_review"] * 2
+
+
+# ---------------------------------------------------------------------------
+# Was it the file, or the journey?
+#
+# Five real tickets were reported as "PDFium: Data format error". Every one of
+# them opens perfectly — on pypdfium2 4.30.0, 5.0.0 and 5.15.2 — and all five
+# go through /images end to end. So the bytes that reached the server were not
+# the bytes that left the browser, and nothing on the server could tell.
+#
+# The browser knows each file's size. The server only knows what arrived.
+# Comparing them is the whole diagnosis.
+# ---------------------------------------------------------------------------
+def _manifest(entries):
+    import json
+
+    return json.dumps([{"name": n, "size": s} for n, s in entries])
+
+
+def test_a_short_upload_is_named_as_lost_in_transit():
+    good = _pdf(1)
+    r = client.post(
+        "/images",
+        files=[("files", ("MO19781-A.pdf", good[: len(good) // 2], "application/pdf"))],
+        data={"manifest": _manifest([("MO19781-A.pdf", len(good))])})
+    assert r.status_code == 202
+    err = r.json()["tickets"][0]["error"]
+    assert "arrived" in err and "lost on the way here" in err
+    assert str(len(good)) in err.replace(",", ""), "it has to name both numbers"
+    assert "re-scan" not in err, "a good file must not be blamed"
+
+
+def test_a_complete_upload_is_processed_normally():
+    good = _pdf(2)
+    r = client.post("/images",
+                    files=[("files", ("MO19768-A.pdf", good, "application/pdf"))],
+                    data={"manifest": _manifest([("MO19768-A.pdf", len(good))])})
+    assert [t["status"] for t in r.json()["tickets"]] == ["pending_review"] * 2
+
+
+def test_the_manifest_is_optional():
+    """curl, a cached page and every other test post without one. A diagnostic
+    must never become a reason an upload fails."""
+    r = client.post("/images",
+                    files=[("files", ("MO19791-A.pdf", _pdf(1), "application/pdf"))])
+    assert r.json()["tickets"][0]["status"] == "pending_review"
+
+
+def test_an_unreadable_manifest_is_ignored_not_fatal():
+    r = client.post("/images",
+                    files=[("files", ("x.pdf", _pdf(1), "application/pdf"))],
+                    data={"manifest": "{not json at all"})
+    assert r.json()["tickets"][0]["status"] == "pending_review"
+
+
+def test_a_short_upload_is_not_parsed_at_all():
+    """Parsing bytes we already know are incomplete can only produce a
+    misleading answer — 'damaged file', for a file that is fine."""
+    good = _pdf(1)
+    r = client.post(
+        "/images",
+        files=[("files", ("t.pdf", good[:100], "application/pdf"))],
+        data={"manifest": _manifest([("t.pdf", len(good))])})
+    assert "PDFium" not in r.json()["tickets"][0]["error"]

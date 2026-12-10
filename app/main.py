@@ -6,6 +6,7 @@ Traefik terminates TLS in front.
 """
 from __future__ import annotations
 
+import json
 import io
 import logging
 import traceback
@@ -196,19 +197,50 @@ def _explain_ingest_error(exc: Exception) -> str:
 # ---------------------------------------------------------------------------
 # Intake: upload ticket images (redacts, stores redacted, creates ticket rows)
 # ---------------------------------------------------------------------------
+def _declared_sizes(manifest: str) -> dict:
+    """{filename: size} as the browser measured it, or {} if absent.
+
+    Optional by design: curl, an older cached page and the tests all post
+    without it, and a malformed one must never cost an upload.
+    """
+    if not manifest:
+        return {}
+    try:
+        return {e["name"]: int(e["size"]) for e in json.loads(manifest)
+                if e.get("name") and e.get("size") is not None}
+    except Exception as e:
+        log.warning("ignoring an unreadable upload manifest: %s", e)
+        return {}
+
+
 @app.post("/images", status_code=202)
-async def upload_images(files: list[UploadFile] = File(...)):
+async def upload_images(files: list[UploadFile] = File(...),
+                        manifest: str = Form(default="")):
     batch = db.create_batch()
+    declared = _declared_sizes(manifest)
 
     # Read every upload into memory first (UploadFile.read is async/sequential),
     # then ingest concurrently on the thread pool — cv2 and the Supabase client
     # release the GIL, so multi-file uploads finish in roughly wall-clock/parallel
     # time instead of summed sequentially.
-    payloads: list[tuple[bytes, str]] = []
+    payloads: list[tuple[bytes, str, int | None]] = []
     for f in files:
-        payloads.append((await f.read(), f.filename or ""))
+        data = await f.read()
+        name = f.filename or ""
+        want = declared.get(name)
+        # Logged either way. A short upload is the thing this exists to catch,
+        # but "every file arrived whole" is the other half of the answer and is
+        # worth just as much when something still goes wrong afterwards.
+        if want is None:
+            log.info("upload %s: %d bytes received (no declared size)", name, len(data))
+        elif want != len(data):
+            log.error("upload %s: SHORT — %d bytes declared, %d received (%.1f%%)",
+                      name, want, len(data), 100.0 * len(data) / want if want else 0)
+        else:
+            log.info("upload %s: %d bytes, complete", name, len(data))
+        payloads.append((data, name, want))
 
-    def _ingest_one(data: bytes, filename: str) -> list[dict]:
+    def _ingest_one(data: bytes, filename: str, declared_size: int | None) -> list[dict]:
         # Isolate each upload: one bad file (decode/render/storage error) must not
         # fail the whole batch. A PDF expands to one ticket PER PAGE (multi-page
         # PDFs carry one surgery's ticket per page); an image is a single ticket.
@@ -220,6 +252,18 @@ async def upload_images(files: list[UploadFile] = File(...)):
         # not a bad file — it is worth trying again, and it took four photos off
         # a real upload before it was. Rising volume makes it more likely.
         from app.pipeline import pdf
+
+        # Checked before anything tries to parse these bytes. A file that lost
+        # bytes on the way here is not a damaged file, and telling somebody to
+        # re-scan a perfectly good ticket sends them to fix the wrong thing.
+        if declared_size is not None and len(data) != declared_size:
+            short = declared_size - len(data)
+            log.error("refusing to parse a short upload: %s", filename)
+            return [{"ticket_id": None, "status": "error", "filename": filename,
+                     "error": (f"only {len(data):,} of {declared_size:,} bytes "
+                               f"arrived — {short:,} were lost on the way here. "
+                               "The file itself is fine; the upload is what "
+                               "failed, so try it again.")}]
 
         try:
             if pdf.is_pdf(data):
@@ -261,8 +305,8 @@ async def upload_images(files: list[UploadFile] = File(...)):
 
     loop = get_event_loop()
     grouped = await gather(*[
-        loop.run_in_executor(_executor, _ingest_one, data, name)
-        for data, name in payloads
+        loop.run_in_executor(_executor, _ingest_one, data, name, want)
+        for data, name, want in payloads
     ])
     tickets = [t for group in grouped for t in group]  # flatten pages
     return {"batch_id": batch["id"], "tickets": tickets}

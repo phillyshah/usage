@@ -16,14 +16,14 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.32.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.32.1**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
 | Model | Family names from 2.28.0: `sonnet` / `opus` resolve to the newest release at run time. **The VPS `.env` pins `ANTHROPIC_MODEL=claude-sonnet-5-5` and wins**, so it stays pinned until that line is changed to `sonnet` |
 | Effort | `high` extraction (5.5 recalibrated the levels; `medium` was tuned against Sonnet 5). The separate initials call is gone (2.19.0) |
 | Schema | current through `db/11`. **`db/12_price_learning.sql` is NOT applied yet** — needed by 2.16.0 |
-| Tests | 540 passed, 2 skipped |
+| Tests | 545 passed, 2 skipped |
 | Learning stores | 2,410 facts, intact through the 2.12.0 migration |
 
 PRs this cycle, all merged: #33 (2.9.0), #34 (2.10.0), #35 (2.11.0),
@@ -138,6 +138,61 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### The five "corrupt" PDFs were not corrupt (2.32.1)
+
+Andy sent the actual files. Every one of them is fine:
+
+| file | bytes | `%PDF-` | `%%EOF` | opens |
+|---|---|---|---|---|
+| MO19781-A.pdf | 1,025,073 | yes | yes | yes |
+| MO19791-A.pdf | 284,306 | yes | yes | yes |
+| MO19768-A.pdf | 739,016 | yes | yes | yes |
+| MH14660-A.pdf | 274,821 | yes | yes | yes |
+| MH14678-A.pdf | 292,072 | yes | yes | yes |
+
+All five open on pypdfium2 **4.30.0, 5.0.0 and 5.15.2**, and all five go
+through `/images` end to end on current `main`, 2.6 MB in one request, peaking
+at 750 MB. So neither the library version nor the pipeline is the fault, and
+**2.32.0 did not fix this** — it only gave the failure a better name.
+
+The bytes that reached the server were not the bytes that left the browser,
+and nothing on the server could tell the difference. So the browser now sends
+a manifest of each file's size with the upload, and `/images` compares it with
+what it received:
+
+    upload MO19781-A.pdf: SHORT — 1025073 bytes declared, 512536 received (50.0%)
+
+and the person is told *"only 512,536 of 1,025,073 bytes arrived — 512,537
+were lost on the way here. The file itself is fine; the upload is what failed,
+so try it again."* A file known to be short is not parsed at all, because
+reading half a PDF can only produce a misleading answer about a good file.
+
+The manifest is optional throughout — curl, a stale cached page and most of
+the tests post without one, and a malformed one is logged and ignored. A
+diagnostic must never become a reason an upload fails.
+
+**Still unknown: where the bytes go.** Candidates are the client network
+(users are remote), Traefik, and the browser itself. The next failing upload
+will say which side lost them, which is the thing nobody could see.
+
+### What these files DID confirm: the 2.29.0 memory fix was right
+
+The same five tickets settle the November outage, which until now rested on a
+synthetic reproduction:
+
+| file | declared page size | at 400 DPI |
+|---|---|---|
+| **MO19781-A.pdf** | **30.0 x 41.1 in** | **197 MP, a 789 MB bitmap** |
+| MH14660-A.pdf | 16.8 x 21.5 in | 58 MP, 231 MB |
+| MO19768-A.pdf | 8.5 x 11 in | 15 MP, 60 MB |
+
+A 30 x 41 inch page for an ordinary ticket is exactly the scanner behaviour
+`MAX_RENDER_PIXELS` was written against, and here it is in production traffic.
+On the pre-2.29.0 code — every page held in a list, four uploads in parallel —
+this batch alone is multiple gigabytes. The caps fire on the real files
+(`rendering at 156 DPI instead of 400`, `decoded at 1/2`) and the whole batch
+peaks at 750 MB.
 
 ### "Data format error" told nobody anything (2.32.0)
 
