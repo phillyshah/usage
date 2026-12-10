@@ -16,14 +16,14 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.31.1**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.32.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
 | Model | Family names from 2.28.0: `sonnet` / `opus` resolve to the newest release at run time. **The VPS `.env` pins `ANTHROPIC_MODEL=claude-sonnet-5-5` and wins**, so it stays pinned until that line is changed to `sonnet` |
 | Effort | `high` extraction (5.5 recalibrated the levels; `medium` was tuned against Sonnet 5). The separate initials call is gone (2.19.0) |
 | Schema | current through `db/11`. **`db/12_price_learning.sql` is NOT applied yet** — needed by 2.16.0 |
-| Tests | 532 passed, 2 skipped |
+| Tests | 540 passed, 2 skipped |
 | Learning stores | 2,410 facts, intact through the 2.12.0 migration |
 
 PRs this cycle, all merged: #33 (2.9.0), #34 (2.10.0), #35 (2.11.0),
@@ -138,6 +138,50 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### "Data format error" told nobody anything (2.32.0)
+
+Five tickets failed to upload at once, two hospitals' prefixes, all with:
+
+```
+Could not process the request: Failed to load document (PDFium: Data format error)
+```
+
+That is PDFium's own wording and it is useless: the same string comes back for
+a file cut off in transit, a file that was never a PDF, and a damaged one.
+Three different faults — the network's, the sender's, ours — one message.
+
+Measured which inputs produce it:
+
+| input | PDFium |
+|---|---|
+| intact file | opens |
+| truncated to 50% or 90% | **Data format error** |
+| missing the last 20 bytes | opens |
+| `%PDF-` header only | **Data format error** |
+| leading whitespace before the header | opens |
+
+So it is mostly truncation, and **the discriminator is the end of the file**:
+every valid PDF closes with `%%EOF`. Bytes that start `%PDF-` and do not end
+`%%EOF` were cut off. `pdf.diagnose()` now says which case it is, with the
+size, and what to do — retry the upload, or re-scan the file. `/images`
+reports it per file; `/debug/trace` returns 400 (the file is the problem, so
+retrying the same bytes fails the same way) rather than a bare 500.
+
+**What this is NOT, checked before changing anything.** The pipeline itself is
+fine: a 1.9 MB two-page scanned PDF goes through `/images` end to end here,
+both on pypdfium2 4.30.0 and on 5.15.2. Starlette's 1 MB `max_part_size` does
+not truncate file parts — tested at 1.1, 4.5 and 11.2 MB, all received whole.
+So the bytes really were short by the time they reached us, and the new
+message is what tells us where next time.
+
+**Both suspect libraries are now pinned.** `pypdfium2` was unpinned while
+releasing often (5.11 through 5.15.2 within weeks), and `COPY requirements.txt`
+is its own Docker layer — so the version deciding whether a customer's PDF
+opens depended on when that layer last rebuilt. `supabase` was unpinned for the
+same reason and had already cost a day through `ClientOptions` vs
+`SyncClientOptions`. Both ends of each range are verified, not guessed: the PDF
+suite passes on 4.30.0 and 5.15.2.
 
 ### Five theories, all wrong: the storage stall was transient (2.31.1)
 

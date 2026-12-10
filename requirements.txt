@@ -3,7 +3,12 @@ uvicorn[standard]
 python-multipart
 pydantic-settings
 python-dotenv
-supabase
+# Bounded, for the same reason as the SDK below. 2.30.1 passed `ClientOptions`
+# where `SyncClientOptions` was required — different classes in the same
+# module — and the resulting fallback silently left the transport on the
+# library's own defaults for a day. Which version a build installs should not
+# depend on when the Docker layer last rebuilt.
+supabase>=2.33,<3
 # Bounded. This was unpinned, and `COPY requirements.txt` is its own Docker
 # layer, so the SDK a build actually installed depended on when that layer last
 # rebuilt — an invisible variable in a call that had already failed silently
@@ -23,7 +28,12 @@ opencv-python-headless
 pylibdmtx
 pyzbar
 biip
-pypdfium2
+# Bounded. It was unpinned while releasing often (five 5.x releases in recent
+# weeks), so the version in a container depended on when `COPY
+# requirements.txt` last rebuilt — an invisible variable in the one dependency
+# that decides whether a customer's PDF opens at all. Floor and ceiling are
+# both verified here: the PDF suite passes on 4.30.0 and on 5.15.2.
+pypdfium2>=4.30,<6
 apscheduler
 # zoneinfo needs a tz database; python:*-slim images ship without the OS one.
 tzdata

@@ -5,9 +5,26 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.31.1"
+VERSION = "2.32.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.32.0",
+        "date": "2026-12-10",
+        "notes": [
+            "When a PDF won't open, the app now says which kind of problem it "
+            "is instead of 'Failed to load document (PDFium: Data format "
+            "error)'. A file that was cut off mid-upload, a file that isn't "
+            "really a PDF, and a damaged one all gave that same message, so "
+            "there was no way to tell whose problem it was",
+            "A file that arrived incomplete now says so, with its size, and "
+            "says the upload is the thing to retry. A file that arrived whole "
+            "but won't open says to re-scan it instead",
+            "The PDF library and the Supabase library are now pinned to "
+            "verified version ranges. Both were unpinned, so which version a "
+            "rebuild installed depended on when it happened",
+        ],
+    },
     {
         "version": "2.31.1",
         "date": "2026-11-02",

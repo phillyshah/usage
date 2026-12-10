@@ -109,6 +109,20 @@ re-litigating, and open threads.
 - The Debug Console shows per-step durations (`step.ms`). Use it instead of
   asking whether something is "normal".
 
+## PDFs (2.32.0)
+- **"PDFium: Data format error" means truncated, nearly always.** Measured:
+  truncation and a header-only file give it; a missing last 20 bytes, or
+  leading whitespace, do not. `pdf.diagnose()` splits it into incomplete /
+  not-a-PDF / damaged, keyed on the `%%EOF` marker, and says what to do.
+  Raise `pdf.PdfUnreadable` (which is `retryable = False`), never PDFium's
+  string, at a person.
+- **`pypdfium2` and `supabase` are pinned to verified ranges.** Both were
+  unpinned, and `COPY requirements.txt` is its own Docker layer, so the
+  installed version depended on when that layer last rebuilt. Verify both ends
+  before widening a range — the PDF suite is run on the floor and the ceiling.
+- Starlette's 1 MB `max_part_size` does NOT truncate uploaded files (tested at
+  1.1 / 4.5 / 11.2 MB). Don't go looking there again.
+
 ## Stack
 - FastAPI + vanilla JS SPA
 - Supabase (prod) / local JSON files (OFFLINE_MODE dev/test)

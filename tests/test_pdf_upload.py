@@ -172,3 +172,69 @@ def test_only_one_page_is_rendered_at_a_time_across_threads():
     import inspect
     assert "_RENDER_LOCK" in inspect.getsource(pdf.iter_page_images)
     assert "_RENDER_LOCK" in inspect.getsource(pdf.render_page)
+
+
+# ---------------------------------------------------------------------------
+# When a PDF will not open, say which KIND of problem it is
+#
+# Five tickets failed at once with PDFium's own words: "Data format error".
+# That string means the same thing for a file cut off in transit as for one
+# that was never a PDF, so nobody could tell from it whether the fault was the
+# sender's, the network's, or ours. The discriminator is the END of the file:
+# every valid PDF closes with %%EOF.
+# ---------------------------------------------------------------------------
+def test_a_truncated_pdf_is_named_as_truncated():
+    good = _pdf(1)
+    msg = pdf.diagnose(good[: len(good) // 2])
+    assert "incomplete" in msg
+    assert "retry" in msg, "it has to say what to do, not just what happened"
+
+
+def test_a_file_that_is_not_a_pdf_says_so():
+    msg = pdf.diagnose(_jpeg())
+    assert "not a PDF" in msg
+
+
+def test_an_empty_file_says_so():
+    assert "empty" in pdf.diagnose(b"")
+
+
+def test_an_intact_but_damaged_pdf_is_not_blamed_on_the_upload():
+    """Telling someone to retry an upload that completed fine wastes their
+    time. A file that ends correctly was not cut off."""
+    msg = pdf.diagnose(_pdf(1)[:-1] + b"%%EOF")
+    assert "damaged rather than truncated" in msg
+
+
+def test_opening_a_bad_pdf_raises_the_explained_error():
+    with pytest.raises(pdf.PdfUnreadable) as caught:
+        pdf.page_count(_pdf(1)[:200])
+    assert "incomplete" in str(caught.value)
+
+
+def test_the_explained_error_is_not_retried():
+    """Re-reading the same bytes fails the same way; an outer loop starting
+    over just multiplies the wait."""
+    from app.pipeline import transient
+
+    assert transient.is_transient(pdf.PdfUnreadable("the file is empty")) is False
+
+
+def test_the_upload_reports_the_reason_per_file():
+    """End to end: the card said 'Could not process the request: Failed to load
+    document (PDFium: Data format error)' for five files at once."""
+    good = _pdf(1)
+    r = client.post("/images", files=[
+        ("files", ("MO19663-A.pdf", good[: len(good) // 2], "application/pdf"))])
+    assert r.status_code == 202
+    ticket = r.json()["tickets"][0]
+    assert ticket["status"] == "error"
+    assert "incomplete" in ticket["error"]
+    assert "PDFium" not in ticket["error"]
+
+
+def test_a_good_pdf_still_uploads():
+    r = client.post("/images", files=[
+        ("files", ("MO19663-B.pdf", _pdf(2), "application/pdf"))])
+    assert r.status_code == 202
+    assert [t["status"] for t in r.json()["tickets"]] == ["pending_review"] * 2
