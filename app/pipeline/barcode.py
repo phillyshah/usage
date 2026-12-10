@@ -39,6 +39,8 @@ except Exception:  # pragma: no cover
 
 import calendar
 
+from app.config import settings
+
 
 def available() -> bool:
     return (_HAS_DMTX or _HAS_ZBAR) and _HAS_BIIP
@@ -271,6 +273,51 @@ def decode_labels(label_crops: list) -> list[dict]:
     return results
 
 
+def _extra_scales() -> list[float]:
+    raw = getattr(settings, "barcode_extra_scales", "") or ""
+    out = []
+    for part in raw.split(","):
+        try:
+            f = float(part.strip())
+        except ValueError:
+            continue
+        if 0.1 <= f <= 4.0 and abs(f - 1.0) > 0.01:
+            out.append(f)
+    return out
+
+
+def _pooled_payloads(img) -> list[str]:
+    """Decode the image, then decode it again at other scales and pool.
+
+    Which codes a pass finds is close to a coin toss, and the toss is decided
+    by how the module grid happens to land on the pixel grid. Measured on five
+    real tickets: one pass found 17 codes, the same pass plus one at 0.6x found
+    21. The sizes that win are not predictable per file — 2400px was best for
+    one and worst for another — so there is no single "right" resolution to
+    render at, which is why this pools instead of choosing.
+
+    Rescaling the image we already have is as good as rendering again (measured
+    identical), and rendering was never the expensive part: the cost is the
+    decode pass, about 12s on a ticket-sized page.
+    """
+    seen = list(_raw_payloads(img))
+    scales = _extra_scales()
+    if not scales or img is None:
+        return seen
+    import cv2
+
+    h, w = img.shape[:2]
+    for f in scales:
+        nw, nh = max(1, int(w * f)), max(1, int(h * f))
+        resized = cv2.resize(img, (nw, nh),
+                             interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_CUBIC)
+        for raw in _raw_payloads(resized):
+            if raw not in seen:
+                seen.append(raw)
+        del resized
+    return seen
+
+
 def decode_region(grid_img) -> list[dict]:
     """Decode every barcode found anywhere in a grid region (no pre-segmentation).
 
@@ -278,7 +325,7 @@ def decode_region(grid_img) -> list[dict]:
     label that carries a readable barcode yields one entry. Deduplicates on raw
     payload. Returns [] when nothing is readable.
     """
-    payloads = _raw_payloads(grid_img)
+    payloads = _pooled_payloads(grid_img)
     seen: set[str] = set()
     results: list[dict] = []
     for raw in payloads:

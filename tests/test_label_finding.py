@@ -111,3 +111,78 @@ def test_the_barcode_pass_still_gets_the_full_resolution_image():
 
 def test_the_decoder_falls_through_other_settings_on_a_miss():
     assert len(barcode._SHRINK_LADDER) > 1
+
+
+# ---------------------------------------------------------------------------
+# Pooling scales, because one pass is a coin toss (2.34.0)
+#
+# Measured on five real tickets, at the resolution the app actually renders
+# them: one decode pass found 17 codes, the same pass plus one at 0.6x found
+# 21, and a second extra pass added nothing.
+#
+#     render size   2400  3200  4000  4800
+#     MO19791-A        1     1     3     1      <- not a curve, a coin toss
+#     MO19768-A        3     2     2     1
+#
+# There is no "right" size to render at, which is why this pools rather than
+# choosing. Rescaling the image already in hand is as good as rendering again
+# (measured identical) and rendering was never the cost — the decode pass is.
+# ---------------------------------------------------------------------------
+def test_extra_scales_are_configured_and_modest():
+    """One extra pass is the whole win; it costs ~12s a ticket, so a long list
+    would trade minutes for codes that are already found."""
+    from app.config import Settings
+    from app.pipeline import barcode
+
+    assert Settings(_env_file=None).barcode_extra_scales == "0.6"
+    assert len(barcode._extra_scales()) == 1
+
+
+def test_pooling_can_be_turned_off():
+    """The codes are worth 12s a ticket until someone decides they are not."""
+    from unittest.mock import patch
+
+    from app.pipeline import barcode
+
+    with patch.object(barcode.settings, "barcode_extra_scales", ""):
+        assert barcode._extra_scales() == []
+
+
+def test_nonsense_scales_are_ignored_not_fatal():
+    from unittest.mock import patch
+
+    from app.pipeline import barcode
+
+    with patch.object(barcode.settings, "barcode_extra_scales", "oops,0.6,99,1.0,-2"):
+        assert barcode._extra_scales() == [0.6]   # 1.0 is the pass we already did
+
+
+def test_a_code_only_the_rescaled_pass_sees_is_kept():
+    """The entire point: the extra pass exists for codes the first one missed."""
+    from unittest.mock import patch
+
+    from app.pipeline import barcode
+
+    calls = []
+
+    def fake(img):
+        calls.append(img.shape[:2])
+        return ["FIRST"] if len(calls) == 1 else ["SECOND"]
+
+    img = np.full((1000, 800, 3), 255, np.uint8)
+    with patch.object(barcode, "_raw_payloads", side_effect=fake), \
+         patch.object(barcode.settings, "barcode_extra_scales", "0.6"):
+        out = barcode._pooled_payloads(img)
+    assert out == ["FIRST", "SECOND"]
+    assert calls[1][0] < calls[0][0], "the second pass must see a different size"
+
+
+def test_the_same_code_seen_twice_is_not_duplicated():
+    from unittest.mock import patch
+
+    from app.pipeline import barcode
+
+    img = np.full((1000, 800, 3), 255, np.uint8)
+    with patch.object(barcode, "_raw_payloads", return_value=["SAME"]), \
+         patch.object(barcode.settings, "barcode_extra_scales", "0.6"):
+        assert barcode._pooled_payloads(img) == ["SAME"]
