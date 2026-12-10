@@ -16,14 +16,14 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.32.1**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.33.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
 | Model | Family names from 2.28.0: `sonnet` / `opus` resolve to the newest release at run time. **The VPS `.env` pins `ANTHROPIC_MODEL=claude-sonnet-5-5` and wins**, so it stays pinned until that line is changed to `sonnet` |
 | Effort | `high` extraction (5.5 recalibrated the levels; `medium` was tuned against Sonnet 5). The separate initials call is gone (2.19.0) |
 | Schema | current through `db/11`. **`db/12_price_learning.sql` is NOT applied yet** — needed by 2.16.0 |
-| Tests | 545 passed, 2 skipped |
+| Tests | 552 passed, 2 skipped |
 | Learning stores | 2,410 facts, intact through the 2.12.0 migration |
 
 PRs this cycle, all merged: #33 (2.9.0), #34 (2.10.0), #35 (2.11.0),
@@ -138,6 +138,42 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### Why all five said the same thing (2.33.0)
+
+Andy asked why every one of the five showed "couldn't upload" with the same
+message. It is a reporting bug, and it means **we never knew they failed for
+the same reason**:
+
+```js
+const detail = failed.find((t) => t.error)?.error;   // the FIRST one
+`${pluralize(failed.length, "photo")} couldn't be uploaded — ${detail}`
+```
+
+The card took the first failing file's message and printed it once for the
+whole batch. Five files could have failed five different ways and it would
+read exactly as it did. So "5 photos couldn't be uploaded — PDFium: Data
+format error" was **one file's reason, attributed to all five.**
+
+Now one line per file, each with its own reason.
+
+### An oversized page is not a failure, and must not be silent (2.33.0)
+
+MO19781-A.pdf declares a 30 x 41 inch page. It extracts fine — the cap renders
+it at 156 DPI instead of 400 — but 2.24.0 measured that 200 DPI loses
+DataMatrix codes that 400 DPI reads. So Lot and Expiry quietly come back blank,
+somebody types them in by hand, and nobody learns that re-scanning would have
+filled them. The failure mode is silent degradation, which is worse than an
+error because it never asks for attention.
+
+`pdf.quality_warnings()` warns below `BARCODE_MIN_DPI` (300 — from the 2.24.0
+measurement, not from taste), naming the size in inches, the DPI it had to drop
+to, what that costs, and what to do. Measured against the real files: the 30x41
+and the 17x22 warn; the three letter-size ones do not. Crying wolf on an
+ordinary ticket would train people to ignore it.
+
+The note goes on the **ticket** as well as the upload card, because the card is
+gone by the time somebody is looking at the blank column.
 
 ### The five "corrupt" PDFs were not corrupt (2.32.1)
 

@@ -92,7 +92,67 @@ MAX_RENDER_PIXELS = 30_000_000
 _RENDER_LOCK = threading.Lock()
 
 
-def _scale_for(page, dpi: float) -> float:
+# The resolution below which barcode decoding starts to lose labels.
+#
+# 2.24.0 measured it on a real ticket: at 200 DPI three of four DataMatrix
+# codes decoded, at 400 all four did — the fourth simply had too few pixels per
+# module. 300 is the point below which a page is worth warning about, because a
+# page clamped under it will read worse and NOTHING later can recover detail
+# that was never rendered.
+BARCODE_MIN_DPI = 300
+
+
+def effective_dpi(page, dpi: float = DEFAULT_DPI) -> float:
+    """The DPI this page will actually be rendered at, after the pixel cap."""
+    return _scale_for(page, dpi, quiet=True) * 72.0
+
+
+def quality_warnings(data: bytes, dpi: float = DEFAULT_DPI) -> list[str]:
+    """Why this PDF may read poorly, in terms its sender can act on.
+
+    A page that declares an absurd size is not an error — it renders, it
+    extracts, it just does so at a resolution where barcodes start to drop out.
+    Silently accepting it means the person never learns that re-scanning would
+    fix the Lot and Expiry columns they are about to fill in by hand.
+
+    Re-opens the document rather than threading a channel through the render
+    generator. Opening parses structure only — no pages are rasterised — so it
+    costs microseconds against a render measured in seconds.
+    """
+    if not (_HAS_PDFIUM and is_pdf(data)):
+        return []
+    try:
+        pdf, n = _open(data)
+    except Exception:
+        return []          # an unreadable file is diagnosed elsewhere
+    out: list[str] = []
+    try:
+        for i in range(n):
+            page = pdf[i]
+            try:
+                w_pt, h_pt = page.get_size()
+                got = effective_dpi(page, dpi)
+            except Exception:  # pragma: no cover - defensive
+                continue
+            finally:
+                page.close()
+            if got >= BARCODE_MIN_DPI:
+                continue
+            where = f"Page {i + 1} of this PDF" if n > 1 else "This PDF"
+            out.append(
+                f"{where} is {w_pt / 72:.0f} x {h_pt / 72:.0f} inches — about "
+                f"{(w_pt / 72) / 8.5:.0f}x the size of a letter page. It had to "
+                f"be read at {got:.0f} DPI instead of {dpi:.0f} to fit in "
+                f"memory, and barcodes need about {BARCODE_MIN_DPI} DPI to "
+                f"decode reliably, so Lot and Expiry may come back blank. "
+                f"Re-scan or re-export it at letter size and upload it again."
+            )
+    finally:
+        pdf.close()
+    return out
+
+
+def _scale_for(page, dpi: float, quiet: bool = False) -> float:
     """The render scale for this page, held under MAX_RENDER_PIXELS.
 
     Capped on the page's own declared size rather than on the DPI, because the
@@ -106,9 +166,11 @@ def _scale_for(page, dpi: float) -> float:
     px = (w_pt * scale) * (h_pt * scale)
     if px > MAX_RENDER_PIXELS and px > 0:
         scale *= (MAX_RENDER_PIXELS / px) ** 0.5
-        log.warning("page declares %.0fx%.0f pt; rendering at %.0f DPI instead "
-                    "of %.0f to stay under %d MP",
-                    w_pt, h_pt, scale * 72, dpi, MAX_RENDER_PIXELS // 1_000_000)
+        if not quiet:
+            log.warning("page declares %.0fx%.0f pt (%.0fx%.0f in); rendering "
+                        "at %.0f DPI instead of %.0f to stay under %d MP",
+                        w_pt, h_pt, w_pt / 72, h_pt / 72, scale * 72, dpi,
+                        MAX_RENDER_PIXELS // 1_000_000)
     return scale
 
 

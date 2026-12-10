@@ -60,7 +60,8 @@ def _is_transient(exc: Exception) -> bool:
     return transient.is_transient(exc)
 
 
-def ingest_image(data: bytes, filename: str, batch_id: str) -> dict:
+def ingest_image(data: bytes, filename: str, batch_id: str,
+                 notes: list[str] | None = None) -> dict:
     """Store one ticket image. Returns {ticket_id, status}.
 
     There used to be a patient-sticker mask here, and a gate that sent a ticket
@@ -127,6 +128,10 @@ def ingest_image(data: bytes, filename: str, batch_id: str) -> dict:
         "source_filename": filename or None,
         "source_image_path": ref,
         "status": "pending_review",
+        # Quality notes travel with the ticket, not just with the upload card.
+        # The card is gone by the time somebody is filling in a blank Lot
+        # column and wondering why; the Notes column is in front of them then.
+        "flags": list(notes or []),
     })
     memlog.mark("ingest.stored", ticket=ticket["ticket_id"])
     return {"ticket_id": ticket["ticket_id"], "status": "pending_review"}

@@ -341,13 +341,34 @@ function renderUploadResult(data) {
   }
 
   if (failed.length > 0) {
-    const detail = failed.find((t) => t.error)?.error;
+    // One line PER FILE, not one line for the batch. Five files could fail for
+    // five different reasons and the card used to show only the first, which
+    // is how "Failed to load document" came to stand for every kind of
+    // problem at once.
     body.push(el("p", { class: "notice-text", html:
-      `<strong>${pluralize(failed.length, "photo")}</strong> couldn't be uploaded${detail ? ` — ${detail}` : "."} The other photos were unaffected.` }));
+      `<strong>${pluralize(failed.length, "file")}</strong> couldn't be uploaded. The others were unaffected.` }));
+    for (const t of failed) {
+      body.push(el("p", { class: "notice-subtext", html:
+        `<strong>${_esc(t.filename || "file")}</strong> — ${_esc(t.error || "no reason given")}` }));
+    }
+  }
+
+  // Tickets that went through but will read badly. Not a failure, so not red:
+  // they extract, they just do it at a resolution where barcodes drop out, and
+  // saying nothing means the person never learns that re-scanning would fill
+  // in the Lot and Expiry columns they are about to type by hand.
+  const warned = tickets.filter((t) => t.warning);
+  if (warned.length > 0) {
+    body.push(el("p", { class: "notice-text", html:
+      `<strong>${pluralize(warned.length, "ticket")}</strong> will read poorly and can be improved:` }));
+    for (const t of warned) {
+      body.push(el("p", { class: "notice-subtext", html:
+        `<strong>${_esc(t.filename || "file")}</strong> — ${_esc(t.warning)}` }));
+    }
   }
 
   const kind = failed.length && !ok.length ? "error"
-    : failed.length ? "warn" : ok.length ? "success" : "info";
+    : failed.length || warned.length ? "warn" : ok.length ? "success" : "info";
   renderNotice(uploadResult, kind,
     ok.length ? "Tickets received" : failed.length ? "Upload had problems" : "No tickets were read",
     body);
