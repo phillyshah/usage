@@ -68,6 +68,17 @@ async function request(url, options = {}) {
 function filesToForm(field, files) {
   const fd = new FormData();
   for (const f of files) fd.append(field, f, f.name);
+  // The browser knows how big each file is; the server only ever knows what
+  // arrived. Sending the sizes turns "this PDF is corrupt" into "285,247 bytes
+  // were sent, 131,072 arrived" — which says the bytes were lost in transit
+  // rather than that the file was bad, and five real tickets that opened
+  // perfectly here were reported as corrupt for want of that.
+  try {
+    fd.append("manifest", JSON.stringify(
+      Array.from(files).map((f) => ({ name: f.name, size: f.size }))));
+  } catch (e) {
+    // A manifest is a diagnostic. It must never be the reason an upload fails.
+  }
   return fd;
 }
 

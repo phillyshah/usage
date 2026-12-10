@@ -5,9 +5,24 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.32.0"
+VERSION = "2.32.1"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.32.1",
+        "date": "2026-12-10",
+        "notes": [
+            "The five tickets reported as unreadable all open perfectly. The "
+            "files were never the problem — the bytes were being lost between "
+            "the browser and the server, and nothing on the server could tell "
+            "the difference",
+            "The browser now sends each file's size with it. If less arrives "
+            "than was sent, the app says so in exactly those terms and tells "
+            "you to retry the upload, rather than blaming a file that is fine",
+            "A file known to be incomplete is no longer parsed at all — "
+            "reading half a PDF can only produce a misleading answer",
+        ],
+    },
     {
         "version": "2.32.0",
         "date": "2026-12-10",

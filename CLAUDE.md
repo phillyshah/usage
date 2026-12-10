@@ -109,6 +109,18 @@ re-litigating, and open threads.
 - The Debug Console shows per-step durations (`step.ms`). Use it instead of
   asking whether something is "normal".
 
+## Uploads and PDFs (2.32.1)
+- **The browser sends a manifest of file sizes; `/images` compares it.** A short
+  upload is reported as bytes lost in transit and is NOT parsed — parsing half a
+  PDF only produces a misleading verdict about a good file. The manifest is
+  optional everywhere (curl, cached pages, most tests).
+- **Five real tickets reported as corrupt were all fine** — they open on
+  pypdfium2 4.30.0 / 5.0.0 / 5.15.2 and pass through `/images` end to end. Before
+  blaming a file, check the declared-vs-received line in the log.
+- **Real tickets declare absurd page sizes.** MO19781-A.pdf is a 30 x 41 inch
+  page: 197 MP and a 789 MB bitmap at 400 DPI. This is production traffic, not a
+  hypothetical — do not weaken `MAX_RENDER_PIXELS`.
+
 ## PDFs (2.32.0)
 - **"PDFium: Data format error" means truncated, nearly always.** Measured:
   truncation and a header-only file give it; a missing last 20 bytes, or
