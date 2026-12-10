@@ -92,14 +92,16 @@ MAX_RENDER_PIXELS = 30_000_000
 _RENDER_LOCK = threading.Lock()
 
 
-# The resolution below which barcode decoding starts to lose labels.
+# How many pixels a scanned ticket needs on its long edge before barcodes read
+# reliably. A letter page at 300-400 DPI is 3300-4400, which is the shape of
+# the measurement in 2.24.0: at 200 DPI three of four DataMatrix codes decoded,
+# at 400 all four did.
 #
-# 2.24.0 measured it on a real ticket: at 200 DPI three of four DataMatrix
-# codes decoded, at 400 all four did — the fourth simply had too few pixels per
-# module. 300 is the point below which a page is worth warning about, because a
-# page clamped under it will read worse and NOTHING later can recover detail
-# that was never rendered.
-BARCODE_MIN_DPI = 300
+# Set low deliberately. Of five real tickets, the two below this line read
+# poorly on a single pass (1 and 3 codes) and the three above it read well —
+# but pooled decoding (2.34.0) brought all five to 4-5 codes, so a scan under
+# this is a suggestion worth making, not a problem worth alarming about.
+MIN_SCAN_LONG_EDGE = 2000
 
 
 def effective_dpi(page, dpi: float = DEFAULT_DPI) -> float:
@@ -107,17 +109,44 @@ def effective_dpi(page, dpi: float = DEFAULT_DPI) -> float:
     return _scale_for(page, dpi, quiet=True) * 72.0
 
 
+def scan_resolution(page) -> tuple[int, int] | None:
+    """The pixel size of the largest image embedded in this page, or None.
+
+    This — not the page box, and not our render DPI — is the whole of what a
+    scanned ticket actually contains. A page can declare 30 x 41 inches and
+    hold a 2160 x 2908 scan; rendering it larger invents pixels.
+    """
+    best = None
+    try:
+        for obj in page.get_objects():
+            if getattr(obj, "type", None) != 3:      # FPDF_PAGEOBJ_IMAGE
+                continue
+            try:
+                m = obj.get_metadata()
+                w, h = int(m.width), int(m.height)
+            except Exception:
+                continue
+            if best is None or w * h > best[0] * best[1]:
+                best = (w, h)
+    except Exception:          # pragma: no cover - defensive
+        return None
+    return best
+
+
 def quality_warnings(data: bytes, dpi: float = DEFAULT_DPI) -> list[str]:
     """Why this PDF may read poorly, in terms its sender can act on.
 
-    A page that declares an absurd size is not an error — it renders, it
-    extracts, it just does so at a resolution where barcodes start to drop out.
-    Silently accepting it means the person never learns that re-scanning would
-    fix the Lot and Expiry columns they are about to fill in by hand.
+    **Rewritten in 2.34.0, because the 2.33.0 version was wrong.** That one
+    warned on the declared PAGE SIZE and told people a 30 x 41 inch page had
+    been read at 156 DPI instead of 400, implying lost detail. Measuring the
+    files showed the opposite: that page holds a 2160 x 2908 scan, so 156 DPI
+    over 30 inches already renders MORE pixels than the scan contains. Nothing
+    was being lost and re-scanning at letter size would not have helped. An
+    oversized page box costs memory, which the render cap handles; it does not
+    cost accuracy.
 
-    Re-opens the document rather than threading a channel through the render
-    generator. Opening parses structure only — no pages are rasterised — so it
-    costs microseconds against a render measured in seconds.
+    What does limit a ticket is the resolution of the scan inside it, which is
+    the one thing the person holding the scanner can change.
     """
     if not (_HAS_PDFIUM and is_pdf(data)):
         return []
@@ -130,22 +159,22 @@ def quality_warnings(data: bytes, dpi: float = DEFAULT_DPI) -> list[str]:
         for i in range(n):
             page = pdf[i]
             try:
-                w_pt, h_pt = page.get_size()
-                got = effective_dpi(page, dpi)
-            except Exception:  # pragma: no cover - defensive
-                continue
+                got = scan_resolution(page)
             finally:
                 page.close()
-            if got >= BARCODE_MIN_DPI:
+            if got is None:
+                continue                   # a vector/text page has no "scan"
+            long_edge = max(got)
+            if long_edge >= MIN_SCAN_LONG_EDGE:
                 continue
             where = f"Page {i + 1} of this PDF" if n > 1 else "This PDF"
             out.append(
-                f"{where} is {w_pt / 72:.0f} x {h_pt / 72:.0f} inches — about "
-                f"{(w_pt / 72) / 8.5:.0f}x the size of a letter page. It had to "
-                f"be read at {got:.0f} DPI instead of {dpi:.0f} to fit in "
-                f"memory, and barcodes need about {BARCODE_MIN_DPI} DPI to "
-                f"decode reliably, so Lot and Expiry may come back blank. "
-                f"Re-scan or re-export it at letter size and upload it again."
+                f"{where} holds a {got[0]} x {got[1]} pixel scan. Tickets read "
+                f"best from about {MIN_SCAN_LONG_EDGE} pixels on the long edge "
+                f"(a letter page scanned at 300-400 DPI), so some barcodes may "
+                f"not decode and Lot or Expiry can come back blank. The ticket "
+                f"has been processed either way — if these are often blank, "
+                f"raising the scanner's resolution is what fixes it."
             )
     finally:
         pdf.close()

@@ -72,6 +72,15 @@ class Settings(BaseSettings):
     # default — changing it here alone moves nothing.
     anthropic_model: str = "sonnet"
 
+    # Extra scales the barcode pass decodes at, pooled with the first.
+    #
+    # Which codes a pass finds is decided by how the module grid lands on the
+    # pixel grid, which is close to a coin toss. Measured on five real tickets:
+    # one pass found 17 codes, one extra pass at 0.6x found 21, and a second
+    # extra pass added nothing. It costs about 12s a ticket — set it to "" to
+    # trade those codes back for the time.
+    barcode_extra_scales: str = "0.6"
+
     # --- Supabase (Postgres + Storage) ---
     # Explicit, because the defaults are not ours to rely on and the storage
     # one bit: create_client() with no options leaves storage3 on its own

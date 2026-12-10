@@ -5,9 +5,28 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.33.0"
+VERSION = "2.34.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.34.0",
+        "date": "2026-12-10",
+        "notes": [
+            "Barcodes now read about a quarter better. Each ticket is scanned "
+            "for barcodes twice, at two sizes, and the results pooled — on "
+            "five real tickets that went from 17 codes found to 21. Which "
+            "codes a single pass finds turns out to be close to luck, and "
+            "pooling is what stops that costing you Lot and Expiry",
+            "It adds about 12 seconds a ticket. Worth it for the fuller "
+            "columns; it can be turned off if the wait matters more",
+            "Corrects yesterday's warning about oversized pages, which was "
+            "wrong. It said a large page had been read at low resolution and "
+            "told you to re-scan — but those files hold the same detail "
+            "either way, and re-scanning would not have helped. The warning "
+            "is now about the resolution of the scan itself, which is the "
+            "thing a scanner setting can actually change",
+        ],
+    },
     {
         "version": "2.33.0",
         "date": "2026-12-10",

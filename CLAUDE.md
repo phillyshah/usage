@@ -109,6 +109,20 @@ re-litigating, and open threads.
 - The Debug Console shows per-step durations (`step.ms`). Use it instead of
   asking whether something is "normal".
 
+## Barcodes and scan quality (2.34.0)
+- **One decode pass is a coin toss.** Sweeping render size is not a curve — the
+  best size for one ticket is the worst for another. `BARCODE_EXTRA_SCALES`
+  (default `0.6`) pools a second pass: 17 -> 21 codes on five real tickets, at
+  ~12s each. Do NOT try to find "the right resolution"; it does not exist.
+- **Rendering at a page's NATIVE resolution decodes fewer codes**, not more.
+  Upsampling adds no information and still helps the decoder. Don't "optimise"
+  it away.
+- **An oversized page box does not cost accuracy** — only memory, which
+  `MAX_RENDER_PIXELS` handles. 2.33.0 warned about it and was WRONG: a 30x41in
+  page holding a 2160x2908 scan already renders more pixels than the scan has.
+  What limits a ticket is `pdf.scan_resolution()` — the embedded image's pixel
+  size (`MIN_SCAN_LONG_EDGE`, 2000), which a scanner setting can change.
+
 ## Uploads and PDFs (2.33.0)
 - **Report per FILE, never per batch.** The upload card used to print the first
   failure's message for the whole batch (`failed.find(t => t.error)`), so five

@@ -16,14 +16,14 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.33.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.34.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
 | Model | Family names from 2.28.0: `sonnet` / `opus` resolve to the newest release at run time. **The VPS `.env` pins `ANTHROPIC_MODEL=claude-sonnet-5-5` and wins**, so it stays pinned until that line is changed to `sonnet` |
 | Effort | `high` extraction (5.5 recalibrated the levels; `medium` was tuned against Sonnet 5). The separate initials call is gone (2.19.0) |
 | Schema | current through `db/11`. **`db/12_price_learning.sql` is NOT applied yet** — needed by 2.16.0 |
-| Tests | 552 passed, 2 skipped |
+| Tests | 557 passed, 2 skipped |
 | Learning stores | 2,410 facts, intact through the 2.12.0 migration |
 
 PRs this cycle, all merged: #33 (2.9.0), #34 (2.10.0), #35 (2.11.0),
@@ -138,6 +138,73 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### There is no right size to render at — pool instead (2.34.0)
+
+Andy asked for a feature letting users resize PDFs to our requirements. The
+measurements say the requirement does not exist, and that something better
+does.
+
+**First: rendering at the "correct" size is WORSE.** A 30 x 41 inch page box
+holds a 2160 x 2908 scan — rendering it at its native 72 DPI, rather than the
+capped 156, decodes *fewer* codes:
+
+| file | at current scale | at native scale |
+|---|---|---|
+| MO19781-A | 5 | 4 |
+| MO19791-A | 4 | 2 |
+| MO19768-A | 3 | 2 |
+| MH14678-A | 4 | 3 |
+
+Upsampling adds no information and still helps, because interpolation smooths
+the module edges the decoder is looking for.
+
+**Second: there is no best size.** Sweeping the render size is not a curve:
+
+```
+                2400  3200  4000  4800  5600  6400
+MO19791-A          1     1     3     1     3     1
+MO19768-A          3     2     2     1     2     4
+MH14660-A          1     3     3     1     1     3
+```
+
+Which codes a pass finds is decided by how the module grid lands on the pixel
+grid, which is close to a coin toss. The best size for one file is the worst
+for another, so no requirement anyone could impose on an upload would fix it.
+
+**So pool, rather than choose.** Measured at the resolution the app really
+renders at:
+
+| | codes | time, 5 tickets |
+|---|---|---|
+| today, one pass | 17 | 63s |
+| **+1 pass at 0.6x** | **21** | 127s |
+| +2 extra passes | 21 | 191s |
+
+One extra pass is the whole win; a second adds nothing. Rescaling the image
+already in hand is as good as rendering again (measured identical), and
+rendering was never the cost — the decode pass is, at ~12s a ticket.
+`BARCODE_EXTRA_SCALES` (default `0.6`) trades those codes back for the time.
+
+This is the same lesson as 2.24.0's two-region pooling, one level up: when a
+pass is unreliable in a way you cannot predict, run another and take the union.
+
+### The 2.33.0 oversized-page warning was wrong
+
+It warned on the declared PAGE SIZE and told people a 30 x 41 inch page had
+been read at 156 DPI instead of 400, implying lost detail. The opposite is
+true: that page holds a 2160 x 2908 scan, so 156 DPI over 30 inches already
+renders MORE pixels than the scan contains. Nothing was lost, re-scanning at
+letter size would not have helped, and **that file decoded more barcodes than
+any of the other four.** A shipped message was sending people to fix a file
+that was fine.
+
+An oversized page box costs memory, which `MAX_RENDER_PIXELS` handles. It does
+not cost accuracy. What limits a ticket is the scan inside it —
+`scan_resolution()` reads the embedded image's pixel size, and the warning now
+names that and says a scanner setting is what changes it. Of the five real
+files, the three with scans under 2000 px on the long edge are mentioned and
+the two above are not.
 
 ### Why all five said the same thing (2.33.0)
 
