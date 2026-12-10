@@ -54,11 +54,17 @@ def is_pdf(data: bytes) -> bool:
 
 
 def page_count(data: bytes) -> int:
+    """How many pages, or 0 when these bytes are not a PDF at all.
+
+    Routed through `_open` so an unreadable file raises `PdfUnreadable` with a
+    reason here too, rather than PDFium's "Data format error" — the Debug
+    Console reaches this before it reaches anything else.
+    """
     if not (_HAS_PDFIUM and is_pdf(data)):
         return 0
-    pdf = pdfium.PdfDocument(data)
+    pdf, n = _open(data)
     try:
-        return len(pdf)
+        return n
     finally:
         pdf.close()
 
@@ -130,9 +136,58 @@ def _render_one(page, scale: float) -> bytes:
         pil.close()
 
 
+class PdfUnreadable(ValueError):
+    """PDFium would not open these bytes, said in words a person can act on.
+
+    PDFium's own answer is "Data format error", which is true and useless: it
+    means the same thing for a file that was cut off in transit as for one that
+    was never a PDF. Five tickets failed with that string and nobody could tell
+    from it whether the fault was the sender's, the network's or ours.
+    """
+
+    # Already explained; an outer retry loop must not start over. See
+    # transient.is_transient().
+    retryable = False
+
+
+def diagnose(data: bytes) -> str:
+    """Why these bytes are not a readable PDF.
+
+    The useful discriminator is the END of the file. Every valid PDF closes
+    with a `%%EOF` marker, so bytes that start with `%PDF-` and do not end with
+    `%%EOF` were cut off somewhere — which is a different problem, with a
+    different fix, from a file that is not a PDF at all.
+    """
+    if not data:
+        return "the file is empty (0 bytes)"
+    size = f"{len(data):,} bytes"
+    if data[:5] != b"%PDF-":
+        head = data[:8]
+        return (f"this is not a PDF — it is {size} starting with {head!r}. "
+                "Check the file opens on the device it came from.")
+    # The marker is normally in the last few hundred bytes; allow for trailing
+    # whitespace and the odd appended object.
+    if b"%%EOF" not in data[-4096:]:
+        return (f"the file arrived incomplete — {size}, with no end-of-file "
+                "marker. It was cut off before it finished uploading, so the "
+                "upload is the thing to retry, not the file.")
+    return (f"the file is a PDF ({size}) that could not be opened — it ends "
+            "correctly, so it is damaged rather than truncated. Try "
+            "re-exporting or re-scanning it.")
+
+
 def _open(data: bytes):
     """(document, page_count), with the page cap applied."""
-    pdf = pdfium.PdfDocument(data)
+    try:
+        pdf = pdfium.PdfDocument(data)
+    except Exception as e:
+        # The size and the shape of the failure go to the log whatever the
+        # person is told, because "which of my users, which file, how big" is
+        # the question the next report raises.
+        log.error("could not open a PDF: %s bytes, head=%r tail=%r (%s: %s)",
+                  len(data or b""), (data or b"")[:8], (data or b"")[-16:],
+                  type(e).__name__, e)
+        raise PdfUnreadable(diagnose(data)) from e
     n = len(pdf)
     if n > MAX_PAGES:
         pdf.close()

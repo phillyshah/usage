@@ -23,6 +23,7 @@ from app.db import db
 from app.jobs import shutdown_scheduler, start_scheduler
 from app.metrics import auto_resolve_by_week
 from app.pipeline import transient
+from app.pipeline.pdf import PdfUnreadable
 from app.pipeline.run import (StorageUnavailable, ingest_image,
                               process_ticket, run_batch)
 from app.storage import OUTPUT_SHEETS, get_object, split_ref
@@ -240,6 +241,13 @@ async def upload_images(files: list[UploadFile] = File(...)):
             r = transient.retry(ingest_image, data, filename, batch["id"],
                                 label=filename or "upload")
             return [{"ticket_id": r["ticket_id"], "status": r["status"], "filename": filename}]
+        except pdf.PdfUnreadable as exc:
+            # The file's own problem, named. The generic handler below calls
+            # this a database error, and PDFium's "Data format error" tells
+            # whoever sent the file nothing about what to do next.
+            log.error("unreadable PDF %s: %s", filename, exc)
+            return [{"ticket_id": None, "status": "error", "filename": filename,
+                     "error": str(exc)}]
         except StorageUnavailable as exc:
             # Isolated per file and named for what it is. The generic handler
             # below would have called a storage timeout a database error.
@@ -999,6 +1007,12 @@ async def debug_trace(file: UploadFile = File(...)):
         # tells whoever is waiting nothing about whether to try again.
         log.error("debug trace could not store the image: %s", e)
         return JSONResponse({"detail": str(e)}, status_code=503)
+    except PdfUnreadable as e:
+        # 400, not 503: the file is the problem, and retrying the same bytes
+        # will fail the same way. The reason says which kind of problem it is.
+        log.error("debug trace got an unreadable PDF: %s", e)
+        return JSONResponse({"detail": f"This PDF could not be read — {e}"},
+                            status_code=400)
 
 
 @app.post("/debug/trace/{ticket_id}/correct")
