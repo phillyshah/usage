@@ -5,9 +5,83 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.34.0"
+VERSION = "2.37.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.37.0",
+        "date": "2026-12-11",
+        "notes": [
+            "'How this works' at the top of the page now has a 'Something not "
+            "working?' section. Seven things that commonly go wrong, each one "
+            "opening to say what it means and what to do \u2014 most of them you "
+            "can sort out yourself in a minute",
+            "It covers what each upload failure message actually means, why "
+            "extracting takes a couple of minutes on purpose, why red and "
+            "amber cells are the tool working rather than breaking, and that "
+            "blank Lot and Expiry columns are usually a scanner setting",
+            "The last one is what to tell your controller if none of the "
+            "others fit \u2014 four things that save a day of back and forth",
+        ],
+    },
+    {
+        "version": "2.36.2",
+        "date": "2026-12-11",
+        "notes": [
+            "Both guides are now also available as Word files, for handing to "
+            "someone or printing",
+        ],
+    },
+    {
+        "version": "2.36.1",
+        "date": "2026-12-11",
+        "notes": [
+            "Two new guides: one for using the tool day to day, and one for "
+            "the controller to work out what is actually wrong when somebody "
+            "says 'the system is down' \u2014 a 60-second check, what each error "
+            "message really means, and a template for reporting it",
+            "Corrected a false claim in two older documents. They said the "
+            "patient sticker is masked before anything reads or stores the "
+            "image. That stopped being true in 2.19.0 when the mask was "
+            "removed, and a stale compliance claim is worse than none",
+        ],
+    },
+    {
+        "version": "2.36.0",
+        "date": "2026-12-11",
+        "notes": [
+            "New 'Reading quality' panel in Reference. The two settings that "
+            "trade accuracy against cost and time are now sliders and a "
+            "checkbox, not server config \u2014 changing one takes effect on the "
+            "next ticket, with no deploy",
+            "How large a picture the AI reader gets: the panel shows how tall "
+            "the small print on a label arrives and what the reading costs "
+            "per thousand tickets, updating as you move it, so you can see "
+            "what a change buys before saving it",
+            "Whether each ticket is scanned for barcodes twice: finds about a "
+            "quarter more barcodes and adds roughly 12 seconds a ticket",
+            "Values that would make tickets unreadable are refused with a "
+            "reason, and the panel says whether the live setting came from "
+            "here or from the server",
+        ],
+    },
+    {
+        "version": "2.35.0",
+        "date": "2026-12-10",
+        "notes": [
+            "The AI reader now gets a bigger, sharper picture of each ticket. "
+            "It was being sent a 1600-pixel copy, which puts the small print "
+            "on a label at about 12 pixels tall — right on the edge of what "
+            "can be read, and the likely reason a REF came back as "
+            "MO-MSC-52/MF when the label says MO-MSFC-52/MF. It now gets "
+            "2400 pixels, which puts that text at about 19",
+            "This costs about a dollar more per thousand tickets. It can be "
+            "turned back down with one setting if that ever matters",
+            "Where a PDF has stretched a small scan across a huge page, the "
+            "app now sends the size the scan actually is rather than paying "
+            "to send it blown up",
+        ],
+    },
     {
         "version": "2.34.0",
         "date": "2026-12-10",

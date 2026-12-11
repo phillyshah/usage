@@ -1,5 +1,9 @@
 # Project Overview — Distributor Label Extraction Pipeline
 
+> **This is the design as first drawn, and it has drifted.** For how the
+> system actually behaves today see [`WORK_LOG.md`](WORK_LOG.md) and
+> [`../CLAUDE.md`](../CLAUDE.md); for using it, [`USER_GUIDE.md`](USER_GUIDE.md).
+
 *Start here. This is the orientation doc: what we're building, why it matters, and the
 principles that should guide every decision you make while building it. The technical
 detail lives in the companion docs (see the end).*
@@ -52,8 +56,10 @@ decide in the direction of these:
 1. **Deterministic first, AI second.** Device labels carry GS1 DataMatrix UDI barcodes.
    Decoding a barcode is exact; OCR'ing a blurry photo is a guess. So we pull structured
    device data (lot, expiry, product identity) from **barcodes and our reference data**
-   wherever possible, and reserve the Claude vision call for what only it can do —
+   wherever possible, and reserve the AI reader for what only it can do —
    handwriting, header fields, prices. AI is the fallback, not the engine.
+   (Since 2.21.0 that reader is an open-weight model via OpenRouter by default,
+   not Claude; Claude is the second and third opinion on cells left blank.)
 
 2. **Never guess silently.** Every cell ends up in one of three states: confident,
    low-confidence guess (flagged), or blank (flagged). A wrong value that *looks*
@@ -70,10 +76,15 @@ decide in the direction of these:
    hospital pays this price, this code maps to this rep). That's lookup tables that grow —
    explainable and auditable — not opaque model retraining.
 
-5. **Exclude patient data entirely.** Hospitals keep including patient identifiers on these
-   tickets even though we ask them not to. We **do not process that information at all** —
-   the patient region is masked at ingest, before anything reads, sends, or stores the
-   image. This is a hard line, not a best-effort.
+5. **Patient data is on the ticket and is NOT excluded.** This principle used to say
+   the opposite, and has been wrong since 2.19.0 — corrected here because a stale
+   compliance claim is worse than no claim. The patient mask was removed by Andy's
+   decision: storage is HIPAA-compliant, and the mask cost more accuracy than it bought
+   (it clipped Surgery Date and Surgeon out of differently-framed headers, and when it
+   could not place itself it produced tickets with zero rows). The whole image — patient
+   name, DOB, MRN — is read, sent to the configured AI reader and stored. **The default
+   reader has no BAA.** The live account is the PHI section of `CLAUDE.md`; read that,
+   not this file, before deciding anything about it.
 
 6. **Respect what's authoritative.** The team's Expiry Log is read-only reference we
    re-ingest as-is. Pricing is account-based (account = hospital) and is never treated as

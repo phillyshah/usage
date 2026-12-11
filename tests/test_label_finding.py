@@ -186,3 +186,88 @@ def test_the_same_code_seen_twice_is_not_duplicated():
     with patch.object(barcode, "_raw_payloads", return_value=["SAME"]), \
          patch.object(barcode.settings, "barcode_extra_scales", "0.6"):
         assert barcode._pooled_payloads(img) == ["SAME"]
+
+
+# ---------------------------------------------------------------------------
+# How big a picture the AI reader gets (2.35.0)
+#
+# VISION_MAX_EDGE was a hard-coded 1600, justified by "every provider
+# downsamples a large image anyway, so uploading more buys no accuracy". That
+# was never measured, and the arithmetic does not support it: a letter page at
+# 1600px puts a REF line at about 12.6 pixels of glyph height — the bottom edge
+# of reliable OCR — and a real ticket came back with MO-MSFC-52/MF read as
+# MO-MSC-52/MF, one character dropped.
+#
+#   1600 -> ~12.6px      2400 -> ~18.9px
+#
+# Tokens scale with area, so this is ~2.25x the input cost of the ticket
+# image: $0.53 -> $1.19 per thousand tickets on the open-weight reader.
+# ---------------------------------------------------------------------------
+def test_the_model_gets_enough_pixels_to_read_small_print():
+    from app.pipeline import preprocess
+
+    # A letter page at this cap, against the ~12px floor for reliable OCR.
+    ref_glyph_px = preprocess.vision_max_edge() / 11.0 * 0.0866
+    assert ref_glyph_px >= 15, f"REF text would arrive at {ref_glyph_px:.1f}px"
+
+
+def test_the_cap_is_configurable():
+    from unittest.mock import patch
+
+    from app.config import settings
+    from app.pipeline import preprocess
+
+    with patch.object(settings, "vision_max_edge", 1600):
+        assert preprocess.vision_max_edge() == 1600
+
+
+def test_a_nonsense_cap_falls_back_rather_than_breaking_the_read():
+    from unittest.mock import patch
+
+    from app.config import settings
+    from app.pipeline import preprocess
+
+    for bad in (0, -5, 99999, "wat", None):
+        with patch.object(settings, "vision_max_edge", bad):
+            assert preprocess.vision_max_edge() == preprocess.VISION_MAX_EDGE
+
+
+def test_a_small_photo_is_still_never_upscaled():
+    """Inventing pixels costs tokens and adds nothing."""
+    from app.pipeline import preprocess
+
+    small = np.full((900, 700, 3), 255, np.uint8)
+    out = preprocess.decode_image(preprocess.for_vision(small))
+    assert out.shape[:2] == (900, 700)
+
+
+def test_an_upsampled_page_is_sized_to_the_scan_it_actually_holds():
+    """A PDF page box can stretch a 1551px scan across a 6211px render.
+    Sending 2400 of those is paying tokens for 1551px of information blown
+    up — the pixels should go where there is something to read."""
+    from app.pipeline import preprocess
+
+    stretched = np.full((6211, 4829, 3), 255, np.uint8)
+    out = preprocess.decode_image(preprocess.for_vision(stretched, native_edge=1551))
+    assert max(out.shape[:2]) == 1551
+    assert len(preprocess.for_vision(stretched, native_edge=1551)) \
+        < len(preprocess.for_vision(stretched))
+
+
+def test_the_native_hint_never_makes_the_image_bigger():
+    from app.pipeline import preprocess
+
+    img = np.full((3000, 2250, 3), 255, np.uint8)
+    out = preprocess.decode_image(preprocess.for_vision(img, native_edge=99999))
+    assert max(out.shape[:2]) == preprocess.vision_max_edge()
+
+
+def test_barcodes_still_get_the_full_resolution_image():
+    """The cap applies ONLY to the model's copy. This is the invariant that
+    2.24.0's barcode win rests on."""
+    import inspect
+
+    from app.pipeline import run
+
+    src = inspect.getsource(run.process_ticket)
+    assert src.index("decode_region") < src.index("for_vision")

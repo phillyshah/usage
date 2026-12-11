@@ -375,6 +375,101 @@ function renderUploadResult(data) {
 }
 
 /* ===================================================================== *
+ *  Reading quality — two levers, with what each costs shown live
+ *
+ *  These used to be .env settings, so changing one meant a terminal, an edit
+ *  and a redeploy. They are a business judgement — how much accuracy is worth
+ *  how much money and how much waiting — so they belong to whoever makes that
+ *  call, not to whoever has ssh.
+ * ===================================================================== */
+const readingForm = $("#reading-form");
+const readingEdge = $("#reading-edge");
+const readingSecond = $("#reading-second-pass");
+const readingResult = $("#reading-result");
+let _readingState = null;
+
+/** Keep the numbers under the slider honest while it moves. */
+function paintReadingEffects() {
+  if (!readingEdge) return;
+  const edge = Number(readingEdge.value);
+  $("#reading-edge-value").textContent = edge + "px";
+  // The same arithmetic the server uses, so the preview cannot disagree with
+  // the saved result: a REF line is ~2.2mm on an 11in page, and tokens scale
+  // with area.
+  const px = (edge / 11.0) * 0.0866;
+  const pxEl = $("#reading-edge-px");
+  pxEl.textContent = "about " + px.toFixed(1) + " pixels tall";
+  pxEl.style.color = px < 15 ? "var(--danger, #b42318)" : "";
+
+  const costEl = $("#reading-edge-cost");
+  const base = _readingState && _readingState.vision_max_edge;
+  if (base && base.usd_per_1000 != null && base.value) {
+    const scaled = base.usd_per_1000 * Math.pow(edge / base.value, 2);
+    costEl.textContent = "about $" + scaled.toFixed(2) + " per 1,000 tickets";
+  } else {
+    costEl.textContent = "a cost the spend panel will show";
+  }
+}
+
+function paintReadingState(state) {
+  _readingState = state;
+  readingEdge.value = state.vision_max_edge.value;
+  readingEdge.min = state.vision_max_edge.min;
+  readingEdge.max = state.vision_max_edge.max;
+  readingSecond.checked = state.second_barcode_pass.value;
+  paintReadingEffects();
+
+  // Where the live value came from. A lever that silently lost to a server
+  // setting would be worse than no lever at all, so this says which is winning.
+  const fromPanel = [state.vision_max_edge, state.second_barcode_pass]
+    .some(function (l) { return l.source === "panel"; });
+  $("#reading-source").textContent = fromPanel
+    ? "These are set here, and override the server's own settings."
+    : "These are the server's settings. Saving here overrides them.";
+}
+
+async function loadReading() {
+  if (!readingForm) return;
+  try {
+    paintReadingState(await api.readingSettings());
+  } catch (err) {
+    renderNotice(readingResult, "error", "Couldn't load the reading settings",
+      [el("p", { class: "notice-text", text: "The app didn't respond." })],
+      errorDetail(err));
+  }
+}
+
+if (readingEdge) readingEdge.addEventListener("input", paintReadingEffects);
+
+if (readingForm) {
+  readingForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("#reading-save").disabled = true;
+    try {
+      paintReadingState(await api.saveReadingSettings({
+        vision_max_edge: Number(readingEdge.value),
+        second_barcode_pass: readingSecond.checked,
+      }));
+      renderNotice(readingResult, "success", "Saved",
+        [el("p", { class: "notice-text",
+          text: "This applies to the next ticket read — no redeploy needed. Tickets already extracted are unchanged." })]);
+    } catch (err) {
+      renderNotice(readingResult, "error", "Couldn't save that",
+        [el("p", { class: "notice-text", text: errorDetail(err) })]);
+    } finally {
+      $("#reading-save").disabled = false;
+    }
+  });
+
+  $("#reading-reset").addEventListener("click", () => {
+    readingEdge.value = 2400;
+    readingSecond.checked = true;
+    paintReadingEffects();
+    readingForm.requestSubmit();
+  });
+}
+
+/* ===================================================================== *
  *  STEP 2 — Extract data (run batch)
  * ===================================================================== */
 const runBtn = $("#run-btn");
@@ -2034,5 +2129,6 @@ loadSpend();
 loadAccuracy();
 loadLearning();
 loadUploads();
+loadReading();
 loadReferenceStatus();
 loadChangelog(); // prefetch version + populate footer quietly

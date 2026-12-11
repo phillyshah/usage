@@ -128,6 +128,63 @@ a { color: var(--teal-600); }
   width: 8px; height: 8px; border-radius: 50%; background: var(--teal-500);
 }
 
+/* Self-service triage inside the help panel. Nested <details>, so a person
+   opens only the one that matches what they saw. */
+.help-subhead {
+  margin: var(--s-5) 0 var(--s-1);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--teal-700);
+}
+.help-note { margin: 0 0 var(--s-2); font-size: 0.88rem; color: var(--ink-600, var(--ink-700)); }
+.help-item {
+  border-top: 1px solid var(--teal-100);
+  padding: 2px 0;
+}
+.help-item:last-of-type { border-bottom: 1px solid var(--teal-100); }
+.help-item > summary {
+  cursor: pointer;
+  padding: var(--s-2) 0 var(--s-2) var(--s-5);
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--teal-700);
+  list-style: none;
+  position: relative;
+  user-select: none;
+}
+.help-item > summary::-webkit-details-marker { display: none; }
+/* The arrow that turns when it opens. */
+.help-item > summary::before {
+  content: "";
+  position: absolute;
+  left: 4px; top: 50%;
+  width: 7px; height: 7px;
+  margin-top: -4px;
+  border-right: 2px solid var(--teal-600);
+  border-bottom: 2px solid var(--teal-600);
+  transform: rotate(-45deg);
+  transition: transform .18s ease;
+}
+.help-item[open] > summary::before { transform: rotate(45deg); }
+.help-item > summary:hover { color: var(--teal-800, var(--teal-700)); }
+.help-item-body {
+  padding: 0 0 var(--s-3) var(--s-5);
+  font-size: 0.9rem;
+  color: var(--ink-700);
+}
+.help-item-body p { margin: 0 0 var(--s-2); }
+/* The global reset strips list markers; these lists are read as lists, so
+   put them back rather than leaving indented orphan lines. */
+.help-item-body ul { list-style: disc; margin: 0 0 var(--s-2); padding-left: 20px; }
+.help-item-body ol { list-style: decimal; margin: 0 0 var(--s-2); padding-left: 22px; }
+.help-item-body li::marker { color: var(--teal-600); }
+.help-item-body li { margin-bottom: 4px; }
+.help-warn {
+  border-left: 3px solid var(--amber-500, #c98a00);
+  padding-left: 10px;
+  color: var(--ink-700);
+}
+
 /* ----------------------------- Layout ---------------------------------- */
 .main-grid { padding-bottom: var(--s-9); display: grid; gap: var(--s-6); }
 
@@ -936,3 +993,14 @@ a { color: var(--teal-600); }
 .acc-table .acc-zero { color: var(--ink-500); font-weight: 400; }
 .acc-eg { color: var(--ink-500); font-size: .85rem; text-align: left !important; }
 .acc-eg code { background: var(--bg); padding: 1px 4px; border-radius: 3px; }
+
+
+/* ---- Reading-quality levers ------------------------------------------- */
+.lever-row { display: flex; align-items: center; gap: 14px; margin: 4px 0 2px; }
+.lever-range { flex: 1; max-width: 420px; accent-color: var(--accent, #2f6feb); }
+.lever-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 72px;
+  color: var(--ink-700);
+}

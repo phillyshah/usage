@@ -274,7 +274,14 @@ def decode_labels(label_crops: list) -> list[dict]:
 
 
 def _extra_scales() -> list[float]:
-    raw = getattr(settings, "barcode_extra_scales", "") or ""
+    """The extra scales in force: the panel, else `.env`, else the default."""
+    try:
+        from app import tuning
+
+        raw = tuning.barcode_extra_scales()
+    except Exception:          # pragma: no cover - datastore blip, import cycle
+        raw = getattr(settings, "barcode_extra_scales", "") or ""
+    raw = raw or ""
     out = []
     for part in raw.split(","):
         try:

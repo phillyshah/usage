@@ -16,14 +16,14 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.34.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.37.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
 | Model | Family names from 2.28.0: `sonnet` / `opus` resolve to the newest release at run time. **The VPS `.env` pins `ANTHROPIC_MODEL=claude-sonnet-5-5` and wins**, so it stays pinned until that line is changed to `sonnet` |
 | Effort | `high` extraction (5.5 recalibrated the levels; `medium` was tuned against Sonnet 5). The separate initials call is gone (2.19.0) |
 | Schema | current through `db/11`. **`db/12_price_learning.sql` is NOT applied yet** — needed by 2.16.0 |
-| Tests | 557 passed, 2 skipped |
+| Tests | 581 passed, 2 skipped |
 | Learning stores | 2,410 facts, intact through the 2.12.0 migration |
 
 PRs this cycle, all merged: #33 (2.9.0), #34 (2.10.0), #35 (2.11.0),
@@ -138,6 +138,149 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### Triage where the problem appears (2.37.0)
+
+The guides from 2.36.1 are documents, and a document is somewhere else. The
+person who needs the triage is already looking at the screen where it went
+wrong, so the first layer of it now lives in the "How this works" panel at the
+top of the page, as nested `<details>` — seven things that commonly go wrong,
+each opening to what it means and what to do.
+
+Aimed at the USER, not the controller: the split is roughly "what can I do
+about this myself" versus "what do I report". Three of the seven end in "you
+can fix this yourself" (retry the upload, wait, raise the scanner resolution),
+two say "this is normal, carry on" (coloured cells, a two-minute batch), and
+the last is what to tell the controller when none of them fit.
+
+Two entries earn their place more than the rest:
+
+* **"The sheet is covered in red and amber"** — the commonest thing reported as
+  a fault is the review step working. Saying so on the screen is cheaper than
+  saying it once per person.
+* **"Lot and Expiry keep coming back blank"** — names the scanner, at
+  300-400 DPI, as something the reader can change at source. That is the
+  largest accuracy lever anyone has, and it is not in the app.
+
+Checked in a real browser rather than by reading the markup: all seven render,
+nested `<details>` work inside the existing one, no console errors. The global
+`ul, ol { list-style: none }` reset was eating the list markers inside them, so
+those are restored locally.
+
+### Guides for the two people who are not me (2.36.1)
+
+`docs/USER_GUIDE.md` for the people running tickets, and
+`docs/CONTROLLER_TRIAGE.md` for the controller, who is first line when someone
+says "the system is down".
+
+The triage guide is the one with leverage. The pattern this week was a generic
+report arriving a day late, and most of the round trips were spent establishing
+facts the app can already answer: is the server up, is the AI reader reachable,
+did the file arrive whole, is the batch slow or stuck. The guide is browser-only
+— no terminal, no password — and turns the report into one specific sentence:
+
+* a 60-second check in a fixed order, stopping at the first failure
+* a table per failure mode, mapping each message the app can now produce to
+  what actually happened and who fixes it
+* which things are **normal and need no escalation** (amber cells, a two-minute
+  batch, a one-off retry), because escalating those is its own cost
+* a copy-paste report template, with "attach the file" — the five "corrupt"
+  PDFs were settled in minutes once the files arrived
+* "don't send patient names, DOBs or MRNs; error screenshots are fine"
+
+**It also corrects a false compliance claim.** `README.md` ("No patient data,
+ever. The patient sticker is masked at ingest") and `PROJECT_OVERVIEW.md`
+(principle 5, "This is a hard line, not a best-effort") have both been wrong
+since 2.19.0, when the mask was removed. Anyone reading either to answer a
+HIPAA question would have been misled. Both now state what is true, point at
+`CLAUDE.md` as the live account, and note that the default reader has no BAA.
+The README also still described the reader as Claude; it has been OpenRouter by
+default since 2.21.0.
+
+Both older design documents now carry a banner saying they describe the design
+as first drawn and have drifted, and that the work log wins where they disagree.
+
+### The two settings that are a business judgement became levers (2.36.0)
+
+`VISION_MAX_EDGE` and `BARCODE_EXTRA_SCALES` are not like the rest of
+`app/config.py`. An API key or a bucket name is set once by whoever runs the
+server. These two are a standing judgement about **how much accuracy is worth
+how much money and how much waiting**, they are worth revisiting when a
+month's spend or a week of blank columns suggests it, and until now moving
+either meant a terminal, an `.env` edit and a redeploy. That is the wrong gate
+on that decision.
+
+They are now a panel in Reference: a slider for the picture size and a
+checkbox for the second barcode pass. Stored in `app_settings`, the same
+key/value table the notification settings use, so **no migration**.
+
+**Precedence is inverted for these two keys, deliberately.** CLAUDE.md's rule
+is that `.env` beats the code; here the panel beats `.env`, which beats the
+code, because a lever that silently lost to a config line would be worse than
+no lever. The API reports `source` per lever and the screen says which is
+winning ("These are set here, and override the server's own settings").
+
+The panel shows what a choice costs *before* it is saved, using the same
+arithmetic the server uses so the preview cannot disagree with the result:
+
+* picture size -> glyph height of a REF line (1600 -> 12.6px, 2400 -> 18.9px),
+  turning red below 15px, and dollars per thousand tickets scaled by area
+* second pass -> "about a quarter more barcodes, roughly 12 seconds a ticket"
+
+Guardrails, because these decide whether tickets are readable at all: the
+bounds are 1200-3600 and a refusal explains itself ("Below that the small
+print on a label stops being readable; above it the cost climbs with no
+measured gain"). A stored value out of range, or one that is not a number, is
+logged and ignored rather than obeyed. And a datastore failure falls back to
+the configured value — a preference lookup must never be the thing that stops
+a batch, which is the whole lesson of the storage week.
+
+### The sizing that DID matter was the picture the model gets (2.35.0)
+
+Andy asked again for automatic sizing. Five things were measured and ruled out
+first, and then the sixth was the one that mattered.
+
+**Ruled out, with numbers:**
+
+| idea | result |
+|---|---|
+| render at the page's native resolution | **worse** — 5→4, 4→2, 3→2, 4→3 codes |
+| pick a better render size | not a curve: 2400/3200/4000/4800 gave 1/1/3/1 on one file |
+| crop away margins and rescale | content is already **75-100%** of the page |
+| pool a contrast (CLAHE) variant | **+0 codes** |
+| pool a sharpened variant | **+0 codes** |
+
+After 2.34.0's pooling, all five real tickets sit at 4-5 codes and nothing
+further moves them. Barcode-side sizing is finished; we appear to be finding
+every code present.
+
+**The one that mattered: `VISION_MAX_EDGE`.** It was a hard-coded 1600 on the
+reasoning that "every provider downsamples a large image anyway, so uploading
+more buys no accuracy". That was never measured, and the arithmetic does not
+support it. A letter page at 1600px puts a REF line at about **12.6 pixels** of
+glyph height — the bottom edge of reliable OCR — and every ticket arrives at
+exactly that size, because the cap is on the long edge and tickets are all
+roughly letter-shaped. It is the obvious candidate for the real misread Andy
+hit: `MO-MSFC-52/MF` read as `MO-MSC-52/MF`, one character dropped.
+
+    1600 -> ~12.6px      2400 -> ~18.9px      2800 -> ~22px
+
+Default is now 2400, configurable (`VISION_MAX_EDGE`). Cost, since tokens scale
+with area: **$0.53 -> $1.19 per thousand tickets** on the open-weight reader,
+and $0.005 -> $0.012 per *escalated* ticket on Sonnet. The spend panel shows it.
+
+`for_vision` also takes `native_edge`: where a PDF page box has stretched a
+1551px scan across a 6211px render, sending 2400 of those pixels is paying for
+1551px of information blown up. **Not yet wired for PDFs** — `process_ticket`
+loads the stored image and no longer knows what the original scan was, and
+carrying it needs either a migration or a change to what gets stored. The
+parameter exists and is tested; the accuracy half of this release does not
+depend on it.
+
+**What is NOT claimed:** that 2400 fixes the REF misread. That needs a real
+model call on a real ticket, which cannot be run from here. The arithmetic and
+the observed error agree, the lever now exists, and the Debug Console A/Bs it
+in two minutes.
 
 ### There is no right size to render at — pool instead (2.34.0)
 
