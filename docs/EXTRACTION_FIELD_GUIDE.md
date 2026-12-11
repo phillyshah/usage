@@ -67,12 +67,12 @@ Validate the GTIN-14 **mod-10 check digit**; parse `YYMMDD`→`20YY-MM-DD`. Neve
 ## 5. Output columns — source of truth (all 26)
 
 Legend: **READ** = off the ticket · **DECODE** = from the DataMatrix · **DERIVE** = computed ·
-**LOOKUP** = joined from a reference table · ⚠ = mapping needs Andy's confirmation (§8).
+**LOOKUP** = joined from a reference table · ⚠ = mapping needs Ashesh's confirmation (§8).
 
 | # | Column | Source | Key / method & rules |
 |---|--------|--------|----------------------|
 | ★ | Source Image Filename | SYSTEM | Filename of the uploaded ticket image. **First column.** Reference anchor for the accountant. Not in `output_columns.csv`. |
-| 1 | Reload Code | — | **Not used — leave blank** (per Andy). |
+| 1 | Reload Code | — | **Not used — leave blank** (per Ashesh). |
 | 2 | Surgeon | READ | Surgeon name as written (last name, e.g. `Montijo`). Used to build the surgeon_info key. |
 | 3 | DistCode | READ | Rep/Distributor code (e.g. `MC-001`). Normalize spacing → `MC-001`. |
 | 4 | Date | READ | Surgery Date as a numeric date `MM/DD/YYYY` (e.g. `06/15/2026`). |
@@ -145,7 +145,7 @@ field resolves at high confidence from the decode + lookups; only the six prices
 
 ---
 
-## 8. Open items (need Andy to confirm before final build)
+## 8. Open items (need Ashesh to confirm before final build)
 
 1. ~~Reload Code~~ — **Resolved: not used, leave blank.** Added a `Source Image Filename` first column as the accountant's reference anchor.
 2. ~~Distributor field cluster~~ — **Deferred: leave columns 16–20 (Distributor, Distributor Rep, Sales Rep, Maxx Sales Manager, Distributing Company) blank for this version.** Revisit in a future version.

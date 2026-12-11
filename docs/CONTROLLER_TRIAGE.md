@@ -9,7 +9,7 @@ Everything here is done in a **browser**. You do not need a terminal, a
 password, or anything installed. The app is at <https://usage.90ten.life>.
 
 > **If you only have two minutes:** run [the 60-second check](#the-60-second-check),
-> then send what [What to send Andy](#what-to-send-andy) asks for. Don't
+> then send what [What to send Ashesh](#what-to-send-ashesh) asks for. Don't
 > diagnose — just make the report specific.
 
 ---
@@ -29,7 +29,7 @@ what gets reported.
 
 The last entry tells them what to send you when none of the others fit, which
 is why their reports should already contain the four things in
-[What to send Andy](#what-to-send-andy).
+[What to send Ashesh](#what-to-send-ashesh).
 
 ---
 
@@ -57,9 +57,9 @@ Try <https://usage.90ten.life/health> — a nearly blank page showing `{"status"
 | What you see | What it means | What to do |
 |---|---|---|
 | `{"status":"ok"}` | The server is **up**. The problem is the other person's browser or network. | Go to [F](#f-it-works-for-you-but-not-for-them) |
-| **Bad Gateway** / **502** | The server is running but the app inside it isn't answering. Usually it ran out of memory and restarted. | Wait 60 seconds and reload. If it comes back, **still tell Andy** — it will happen again. If not, it's an Andy job. |
-| **This site can't be reached** / timeout | Nothing is answering at all. | Check a different site to rule out your own internet, then tell Andy. |
-| A certificate or privacy warning | The security certificate has expired. | Andy job — say exactly that. |
+| **Bad Gateway** / **502** | The server is running but the app inside it isn't answering. Usually it ran out of memory and restarted. | Wait 60 seconds and reload. If it comes back, **still tell Ashesh** — it will happen again. If not, it's an Ashesh job. |
+| **This site can't be reached** / timeout | Nothing is answering at all. | Check a different site to rule out your own internet, then tell Ashesh. |
+| A certificate or privacy warning | The security certificate has expired. | Ashesh job — say exactly that. |
 
 **Important:** "Bad Gateway" during an upload is often **not about the upload**.
 It usually means the app restarted while that request was in flight, and the
@@ -76,8 +76,8 @@ to the AI service, so it tells you the truth rather than a guess.
 |---|---|---|
 | "The AI reader is working. Answering as *qwen/…*" | Working. Reading will run. | Not your problem — keep going |
 | "Second readers ready, in order: *claude-sonnet-… → claude-opus-…*" | The backup readers are reachable too | Good |
-| "Second reader unavailable: …" | The **main** reader is fine; only the backup is down. Tickets still read, but a cell the first reader misses won't get a second look. | Tell Andy, but don't stop work |
-| "The AI reader can't be reached" | Nothing will extract. Every ticket would come back blank. | **Don't run a batch.** Open "Show technical detail" and send Andy that text verbatim |
+| "Second reader unavailable: …" | The **main** reader is fine; only the backup is down. Tickets still read, but a cell the first reader misses won't get a second look. | Tell Ashesh, but don't stop work |
+| "The AI reader can't be reached" | Nothing will extract. Every ticket would come back blank. | **Don't run a batch.** Open "Show technical detail" and send Ashesh that text verbatim |
 
 ### What the technical detail usually means
 
@@ -104,8 +104,8 @@ reason. Read each line — five files can fail five different ways.
 | "the file arrived incomplete — … no end-of-file marker" | Same thing — cut off in transit | Retry the upload |
 | "this is not a PDF — it is … starting with …" | Wrong file, or a renamed file | Ask them to open it on their own machine. If it won't open there, it's their file |
 | "a PDF … that could not be opened — it ends correctly, so it is damaged" | The file genuinely is broken | Ask them to re-scan or re-export it |
-| "The image could not be saved to storage — Supabase did not respond in time" | **Our storage** didn't answer. The file is fine | Retry once. If it keeps failing, Andy job — say "storage timeouts on upload" |
-| "Could not process the request: …" plus a file name and size | Something else | Send Andy the whole line |
+| "The image could not be saved to storage — Supabase did not respond in time" | **Our storage** didn't answer. The file is fine | Retry once. If it keeps failing, Ashesh job — say "storage timeouts on upload" |
+| "Could not process the request: …" plus a file name and size | Something else | Send Ashesh the whole line |
 
 ### The amber warning that isn't a failure
 
@@ -132,9 +132,9 @@ how long each step took.
 | What you see | What it means | What to do |
 |---|---|---|
 | A red box saying the AI reader is unavailable | The batch **refused to start** rather than quietly producing blank tickets. This is working as designed | Go to [B](#b-the-ai-reader-is-down) |
-| "N tickets couldn't be read" | It ran, but the AI returned nothing for some | Send Andy the number and the date |
-| It spins for more than ~5 minutes on a handful of tickets | Possibly stuck | Reload the page and check **History** — if a batch appeared, it finished. If not, tell Andy |
-| "Bad Gateway" partway through | The app restarted mid-run | → [A](#a-the-site-wont-load), and tell Andy — this one matters |
+| "N tickets couldn't be read" | It ran, but the AI returned nothing for some | Send Ashesh the number and the date |
+| It spins for more than ~5 minutes on a handful of tickets | Possibly stuck | Reload the page and check **History** — if a batch appeared, it finished. If not, tell Ashesh |
+| "Bad Gateway" partway through | The app restarted mid-run | → [A](#a-the-site-wont-load), and tell Ashesh — this one matters |
 
 ---
 
@@ -162,9 +162,9 @@ what each step found. Use it when one ticket behaves oddly:
 - **Vision step says FAILED** → the AI reader; go to [B](#b-the-ai-reader-is-down).
 - **A "Re-read by …" note** → a cell was blank so a stronger model had a go.
   Normal. If it also says "still empty", nothing could read it.
-- **A step taking 60s+** → worth telling Andy, with the step name.
+- **A step taking 60s+** → worth telling Ashesh, with the step name.
 
-### Worth escalating to Andy as a pattern, not an incident
+### Worth escalating to Ashesh as a pattern, not an incident
 
 - A REF code consistently read slightly wrong (`MO-MSC-52/MF` for
   `MO-MSFC-52/MF`) — one character dropped
@@ -198,7 +198,7 @@ You can open these in a browser. They're plain text and safe to look at.
 |---|---|
 | <https://usage.90ten.life/health> | Is the server alive at all? |
 | <https://usage.90ten.life/health/vision> | Is the AI reader reachable? (same as the button) |
-| <https://usage.90ten.life/version> | Which version is running — the first thing Andy will ask |
+| <https://usage.90ten.life/version> | Which version is running — the first thing Ashesh will ask |
 
 And inside the app:
 
@@ -210,7 +210,7 @@ And inside the app:
 
 ---
 
-## What to send Andy
+## What to send Ashesh
 
 Replace "the system is down" with this. It takes two minutes and usually saves a
 day.

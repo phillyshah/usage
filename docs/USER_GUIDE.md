@@ -161,7 +161,7 @@ Tell your controller, and give them:
 - **Whether it was one file or all of them**
 
 Your controller has a triage guide (`docs/CONTROLLER_TRIAGE.md`) that turns
-that into something specific before it reaches Andy.
+that into something specific before it reaches Ashesh.
 
 **Please don't send patient names, dates of birth or MRNs** in a message or a
 screenshot. Ticket numbers and file names are fine.
@@ -177,6 +177,6 @@ Date and Surgeon out of the header on differently-framed photos and costing
 more accuracy than it bought.
 
 **The reading is done by an outside AI service.** Which one depends on
-configuration; the current default has no BAA. Andy approved this knowingly to
+configuration; the current default has no BAA. Ashesh approved this knowingly to
 cut cost. If that matters for a particular hospital's tickets, raise it with
 him before uploading them.

@@ -34,7 +34,7 @@ PRs this cycle, all merged: #33 (2.9.0), #34 (2.10.0), #35 (2.11.0),
 ## Open threads
 
 **1. ~~The patient mask does not cover every layout.~~ CLOSED 2026-09-30 — the
-mask was removed entirely.** Andy's decision, on the grounds that storage is
+mask was removed entirely.** Ashesh's decision, on the grounds that storage is
 HIPAA-compliant so the mask was not buying the protection it cost.
 
 It cost a lot. The band was placed by fixed fractional coordinates, so on a
@@ -121,7 +121,7 @@ the initials populated in column D.
 
 Two OOM diagnoses in two days, both from reading code, both shipped as the
 answer, and the failure came back after each. The fixes were real — the
-measurements behind them hold — but neither was demonstrably Andy's failure,
+measurements behind them hold — but neither was demonstrably Ashesh's failure,
 because **nobody could see memory move on the box.** An OOM kill leaves no
 traceback: the process stops, Docker restarts it, and the log tail you get
 afterwards is a healthy process doing normal work.
@@ -237,7 +237,7 @@ a batch, which is the whole lesson of the storage week.
 
 ### The sizing that DID matter was the picture the model gets (2.35.0)
 
-Andy asked again for automatic sizing. Five things were measured and ruled out
+Ashesh asked again for automatic sizing. Five things were measured and ruled out
 first, and then the sixth was the one that mattered.
 
 **Ruled out, with numbers:**
@@ -260,7 +260,7 @@ more buys no accuracy". That was never measured, and the arithmetic does not
 support it. A letter page at 1600px puts a REF line at about **12.6 pixels** of
 glyph height — the bottom edge of reliable OCR — and every ticket arrives at
 exactly that size, because the cap is on the long edge and tickets are all
-roughly letter-shaped. It is the obvious candidate for the real misread Andy
+roughly letter-shaped. It is the obvious candidate for the real misread Ashesh
 hit: `MO-MSFC-52/MF` read as `MO-MSC-52/MF`, one character dropped.
 
     1600 -> ~12.6px      2400 -> ~18.9px      2800 -> ~22px
@@ -284,7 +284,7 @@ in two minutes.
 
 ### There is no right size to render at — pool instead (2.34.0)
 
-Andy asked for a feature letting users resize PDFs to our requirements. The
+Ashesh asked for a feature letting users resize PDFs to our requirements. The
 measurements say the requirement does not exist, and that something better
 does.
 
@@ -351,7 +351,7 @@ the two above are not.
 
 ### Why all five said the same thing (2.33.0)
 
-Andy asked why every one of the five showed "couldn't upload" with the same
+Ashesh asked why every one of the five showed "couldn't upload" with the same
 message. It is a reporting bug, and it means **we never knew they failed for
 the same reason**:
 
@@ -387,7 +387,7 @@ gone by the time somebody is looking at the blank column.
 
 ### The five "corrupt" PDFs were not corrupt (2.32.1)
 
-Andy sent the actual files. Every one of them is fine:
+Ashesh sent the actual files. Every one of them is fine:
 
 | file | bytes | `%PDF-` | `%%EOF` | opens |
 |---|---|---|---|---|
@@ -546,7 +546,7 @@ What the week did leave behind, and what to use when it does:
 run — does Storage answer a small request, where is the size cliff, and is a
 293 KB POST slow to every host or only to Supabase.
 
-**Not caused by the model work.** Andy asked, reasonably, since it coincided.
+**Not caused by the model work.** Ashesh asked, reasonably, since it coincided.
 2.27/2.28 touched `config.py`, `modelnames.py`, `run.py`, `vision.py`,
 `app.js`, `version.py` — never `db.py` or `storage.py`, which nothing touched
 until 2.30.1. `requirements.txt` has not changed since 2.21.0, so the pip layer
@@ -664,7 +664,7 @@ main.py:920 _run -> transient.py:67 retry -> run.py:83 ingest_image
 
 `put_object` runs **before** any barcode or model work, so the two minutes and
 the 500 were one event, not two. The barcode measurements below are real; they
-are just not what Andy was waiting on.
+are just not what Ashesh was waiting on.
 
 What actually happened, and the arithmetic is the whole story:
 
@@ -700,9 +700,9 @@ Two other things came out of that traceback:
 ### Where two minutes goes on a distributor form (2.30.0)
 
 **Superseded as an explanation — see the entry above.** The measurements stand
-and the latency is real, but it was not what Andy was waiting on.
+and the latency is real, but it was not what Ashesh was waiting on.
 
-Andy asked whether a 2+ minute debug trace was normal. Measured on the real
+Ashesh asked whether a 2+ minute debug trace was normal. Measured on the real
 sideways HCA form:
 
 | | |
@@ -723,7 +723,7 @@ read, red after Sonnet, and red after Opus. The 251-re-reads-250-still-empty
 measurement said this would happen; what it did not say was that the latency
 would double along with it.
 
-Not changed unilaterally — Andy has decided the escalation policy twice and it
+Not changed unilaterally — Ashesh has decided the escalation policy twice and it
 is his call. What changed is that the Debug Console now shows per-step
 durations, so the question is answerable from the trace instead of from me.
 
@@ -766,7 +766,7 @@ when it pooled two passes.
 
 On 2 November the host OOM killer took uvicorn out **five times in twenty
 minutes**, at ~5.3 GB RSS each time, on a 7.9 GB box with no swap. Every
-request in flight got a 502 from Traefik, so what Andy saw was *"We couldn't
+request in flight got a 502 from Traefik, so what Ashesh saw was *"We couldn't
 upload your tickets — Bad Gateway"* on a perfectly good photo. The upload was
 not the cause; it was just what was in flight.
 
@@ -819,7 +819,7 @@ Opus filled the gap exactly once.
 
 **2.27.0 drew the wrong conclusion from that number** and dropped `unit_price`
 from `VISION_ESCALATE_FIELDS` — no re-read at all when a price was the only
-gap. It was merged and reversed the same day, on Andy's call, and the reversal
+gap. It was merged and reversed the same day, on Ashesh's call, and the reversal
 is the better reading of the same data:
 
 * Most of those prices are not written on the ticket, so no reader can recover
@@ -1339,7 +1339,7 @@ extraction's. It reads `call_args_list[0]` now.
 
 ### 2.22.0 — Two things volume was going to break
 
-Both reported by Andy on the first good run through OpenRouter.
+Both reported by Ashesh on the first good run through OpenRouter.
 
 **Uploads were dropping photos.** Four of a batch came back as "couldn't be
 uploaded — Server disconnected". That error is a transient HTTP/2 drop from the
@@ -1351,7 +1351,7 @@ sinking a batch was instead discarding four good photos.
 The retry loop is now one shared `transient.retry()` used by both paths rather
 than a copy in each, which is what let them drift apart in the first place. The
 backoff matters as much as the retry: under contention, spreading out beats
-hammering through, and Andy's volume is rising every month.
+hammering through, and Ashesh's volume is rising every month.
 
 **Surgery dates from prior years.** A ticket read "Sept. 28, 2024" while its own
 patient sticker gave a DOS of 9/28/2026. These tickets are always from the
@@ -1368,7 +1368,7 @@ that will actually happen and the one a naive implementation gets wrong.
 
 ### 2.21.0 — A second reader, because the first one hit a spend cap
 
-The 2.20.0 preflight paid for itself on its first run. Andy deployed, hit the
+The 2.20.0 preflight paid for itself on its first run. Ashesh deployed, hit the
 button, and got the answer in seconds:
 
 > You have reached your specified API usage limits. You will regain access on
@@ -1414,7 +1414,7 @@ second place for a failure to go quiet, which is the whole lesson of 2.19.0 and
 **PHI, stated plainly because it is the cost of this change.** The ticket image
 is sent whole, patient sticker included, and **OpenRouter publishes no BAA** —
 nor does the upstream provider it routes to. Masking was offered and declined;
-Andy approved sending unmasked on 2026-09-30 to cut cost. The standing rule now
+Ashesh approved sending unmasked on 2026-09-30 to cut cost. The standing rule now
 lives in CLAUDE.md so it is a decision on the record. Two things do not follow
 from the code and have to be done in their console: OpenRouter's own prompt
 logging is an account setting, and the alternative — re-masking — would mean
@@ -1426,7 +1426,7 @@ situation correctly.
 
 ### 2.20.0 — The fix that broke it a second way
 
-2.19.0 shipped, merged, deployed. Andy re-ran the same nine tickets and got the
+2.19.0 shipped, merged, deployed. Ashesh re-ran the same nine tickets and got the
 new banner: **"9 tickets couldn't be read."**
 
 The banner was 2.19.0's error reporting working exactly as intended. The failure

@@ -200,7 +200,7 @@ re-litigating, and open threads.
 - **Never commit real ticket photos or scans** — .gitignore blocks *.jpeg, *.pdf,
   MH*.jpg, MO*.jpg, tests/fixtures/real/. This is now the *only* place the
   "don't let PHI escape" rule is enforced by code, so don't weaken it.
-- **There is no patient mask.** Removed in 2.19.0 by Andy's decision: storage is
+- **There is no patient mask.** Removed in 2.19.0 by Ashesh's decision: storage is
   HIPAA-compliant, and the mask was costing accuracy it wasn't buying back — it
   clipped Surgery Date and Surgeon out of the header on differently-framed
   photos, and its `located=False` path silently produced tickets with zero rows.
@@ -215,7 +215,7 @@ re-litigating, and open threads.
     Sonnet then Opus, each rung only if the one before left a cell red — so an
     escalated ticket may be sent to Anthropic twice.
   - `openrouter`: **no BAA exists.** OpenRouter does not publish one, and it is
-    a router, so the request is handed to an upstream provider as well. Andy
+    a router, so the request is handed to an upstream provider as well. Ashesh
     was shown this and approved it on 2026-09-30 to cut cost (~$78/mo → ~$7/mo).
     Recorded so it reads as a decision somebody made rather than a default
     nobody saw. Two consequences: `OPENROUTER_PRIVACY` sends
@@ -246,7 +246,7 @@ re-litigating, and open threads.
 ## Branch
 Active dev branch: `claude/clever-cerf-oaqc5g`
 
-## How Andy wants things reported
+## How Ashesh wants things reported
 - **Always give the link. Don't wait to be asked.** Every time one of these comes
   up, the URL goes in the message:
   - a PR — the full `https://github.com/phillyshah/usage/pull/N`, repeated in

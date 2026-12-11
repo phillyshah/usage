@@ -1,6 +1,6 @@
 # Distributor Label Extraction Pipeline — Build Spec
 
-**Owner:** Andy (Maxx Orthopedics / Maxx Health)
+**Owner:** Ashesh (Maxx Orthopedics / Maxx Health)
 **Audience:** Coding agent(s) building the system
 **Status:** Ready for build
 **Rev:** 2 (adds Supabase datastore, VPS/Traefik deployment, async re-upload + retention model)
