@@ -16,7 +16,7 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.36.1**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.37.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
@@ -138,6 +138,34 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### Triage where the problem appears (2.37.0)
+
+The guides from 2.36.1 are documents, and a document is somewhere else. The
+person who needs the triage is already looking at the screen where it went
+wrong, so the first layer of it now lives in the "How this works" panel at the
+top of the page, as nested `<details>` — seven things that commonly go wrong,
+each opening to what it means and what to do.
+
+Aimed at the USER, not the controller: the split is roughly "what can I do
+about this myself" versus "what do I report". Three of the seven end in "you
+can fix this yourself" (retry the upload, wait, raise the scanner resolution),
+two say "this is normal, carry on" (coloured cells, a two-minute batch), and
+the last is what to tell the controller when none of them fit.
+
+Two entries earn their place more than the rest:
+
+* **"The sheet is covered in red and amber"** — the commonest thing reported as
+  a fault is the review step working. Saying so on the screen is cheaper than
+  saying it once per person.
+* **"Lot and Expiry keep coming back blank"** — names the scanner, at
+  300-400 DPI, as something the reader can change at source. That is the
+  largest accuracy lever anyone has, and it is not in the app.
+
+Checked in a real browser rather than by reading the markup: all seven render,
+nested `<details>` work inside the existing one, no console errors. The global
+`ul, ol { list-style: none }` reset was eating the list markers inside them, so
+those are restored locally.
 
 ### Guides for the two people who are not me (2.36.1)
 

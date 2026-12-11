@@ -5,9 +5,25 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.36.2"
+VERSION = "2.37.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.37.0",
+        "date": "2026-12-11",
+        "notes": [
+            "'How this works' at the top of the page now has a 'Something not "
+            "working?' section. Seven things that commonly go wrong, each one "
+            "opening to say what it means and what to do \u2014 most of them you "
+            "can sort out yourself in a minute",
+            "It covers what each upload failure message actually means, why "
+            "extracting takes a couple of minutes on purpose, why red and "
+            "amber cells are the tool working rather than breaking, and that "
+            "blank Lot and Expiry columns are usually a scanner setting",
+            "The last one is what to tell your controller if none of the "
+            "others fit \u2014 four things that save a day of back and forth",
+        ],
+    },
     {
         "version": "2.36.2",
         "date": "2026-12-11",

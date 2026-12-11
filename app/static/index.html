@@ -102,6 +102,114 @@
           <li><strong>Send back your corrections.</strong> Upload your saved spreadsheet so the tool can learn.</li>
           <li><strong>Fill in missing prices.</strong> Upload the spreadsheet again to price the components a construct total left blank.</li>
         </ol>
+
+        <!-- Self-service triage. Most of what gets reported as "it's broken"
+             is either normal (coloured cells, a slow batch) or has an answer
+             the person can act on themselves (retry the upload, raise the
+             scanner resolution). Each entry opens to say which. -->
+        <h3 class="help-subhead">Something not working?</h3>
+        <p class="help-note">
+          Open the one that matches what you saw. Most of these you can sort out
+          yourself in a minute.
+        </p>
+
+        <details class="help-item">
+          <summary>A file wouldn&rsquo;t upload</summary>
+          <div class="help-item-body">
+            <p>Read the line next to that file &mdash; each one has its own reason.</p>
+            <ul>
+              <li><strong>&ldquo;only 512,536 of 1,025,073 bytes arrived&rdquo;</strong> &mdash;
+                  your file is fine, the connection dropped part way.
+                  <em>Just upload it again.</em></li>
+              <li><strong>&ldquo;arrived incomplete&rdquo;</strong> &mdash; same thing.
+                  <em>Upload it again.</em></li>
+              <li><strong>&ldquo;this is not a PDF&rdquo;</strong> &mdash; wrong file, or one
+                  that was renamed. <em>Try opening it on your own computer first.</em></li>
+              <li><strong>&ldquo;damaged rather than truncated&rdquo;</strong> &mdash; the file
+                  really is broken. <em>Re-scan or re-export it.</em></li>
+              <li><strong>&ldquo;could not be saved to storage&rdquo;</strong> &mdash; our end,
+                  not yours. <em>Try once more; if it keeps happening, tell your
+                  controller.</em></li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Extracting is taking ages</summary>
+          <div class="help-item-body">
+            <p><strong>A couple of minutes for a handful of tickets is normal.</strong>
+               Every ticket is scanned for barcodes twice, and any ticket left with a
+               blank cell gets re-read by a second and sometimes a third AI model. That
+               waiting is what fills in the columns you&rsquo;d otherwise type by hand.</p>
+            <p>If it&rsquo;s still going after about five minutes, reload the page and look
+               at <strong>History</strong>. If a new batch is listed, it finished.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>The sheet is covered in red and amber</summary>
+          <div class="help-item-body">
+            <p><strong>That&rsquo;s the tool working, not breaking.</strong> It colours
+               anything it isn&rsquo;t sure of rather than guessing quietly, because a wrong
+               value that looks confident is far worse than an honest blank.</p>
+            <ul>
+              <li><strong>Amber</strong> &mdash; a suggestion. Check it, correct it if wrong.</li>
+              <li><strong>Red</strong> &mdash; it couldn&rsquo;t read this. Type it in.</li>
+            </ul>
+            <p>Worth mentioning to your controller only if the <em>same</em> column is red
+               on nearly every ticket &mdash; that&rsquo;s a fixable pattern.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Lot and Expiry keep coming back blank</summary>
+          <div class="help-item-body">
+            <p>Those come from the barcodes on the labels, so this is almost always
+               <strong>scan quality</strong>. If the upload showed an amber note about the
+               scan being low resolution, that&rsquo;s the cause.</p>
+            <p><strong>You can fix this at the source:</strong> ask whoever scans the
+               tickets to set the scanner to <strong>300&ndash;400 DPI</strong>. It fills in
+               columns your team is currently typing by hand.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>A red box said the AI reader can&rsquo;t be reached</summary>
+          <div class="help-item-body">
+            <p><strong>Don&rsquo;t run a batch.</strong> Nothing would be read and your tickets
+               would be used up for an empty spreadsheet &mdash; which is why the tool
+               refuses to start one.</p>
+            <p>Press <strong>Test AI connection</strong> in step 2, open
+               <em>Show technical detail</em>, and send that text to your controller. The
+               exact wording is the diagnosis.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>The page won&rsquo;t load, or says &ldquo;Bad Gateway&rdquo;</summary>
+          <div class="help-item-body">
+            <p>Wait a minute and reload. If it comes back, <strong>still mention it</strong>
+               &mdash; it tends to happen again.</p>
+            <p>If it doesn&rsquo;t come back, check another website to rule out your own
+               internet, then tell your controller.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>None of these &mdash; what should I tell my controller?</summary>
+          <div class="help-item-body">
+            <p>Four things, and it saves a day of back and forth:</p>
+            <ol>
+              <li><strong>What you were doing</strong> &mdash; uploading, extracting, or
+                  downloading.</li>
+              <li><strong>The exact message</strong>, or a screenshot of it.</li>
+              <li><strong>One file or all of them?</strong></li>
+              <li><strong>The file itself</strong>, if one ticket was the problem.</li>
+            </ol>
+            <p class="help-warn">Please don&rsquo;t include patient names, dates of birth or
+               MRNs in a message or screenshot. Ticket numbers and file names are fine.</p>
+          </div>
+        </details>
       </div>
     </details>
   </section>
