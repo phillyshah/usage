@@ -14,6 +14,25 @@ password, or anything installed. The app is at <https://usage.90ten.life>.
 
 ---
 
+## Before it reaches you
+
+Your users can already answer some of this themselves. At the top of
+<https://usage.90ten.life> there is a **How this works** panel, and inside it a
+**Something not working?** section that opens out into seven common problems —
+what each upload error actually means, why extracting takes a couple of
+minutes, why red and amber cells are the tool working rather than breaking, and
+that blank Lot and Expiry columns are usually a scanner setting.
+
+**Point people at it.** Three of the seven end in something they can fix
+themselves in a minute, and two of them are "this is normal". That is most of
+what gets reported.
+
+The last entry tells them what to send you when none of the others fit, which
+is why their reports should already contain the four things in
+[What to send Andy](#what-to-send-andy).
+
+---
+
 ## The 60-second check
 
 Do these in order. Stop at the first one that fails — that's your answer.
