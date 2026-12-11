@@ -5,9 +5,23 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.36.0"
+VERSION = "2.36.1"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.36.1",
+        "date": "2026-12-11",
+        "notes": [
+            "Two new guides: one for using the tool day to day, and one for "
+            "the controller to work out what is actually wrong when somebody "
+            "says 'the system is down' \u2014 a 60-second check, what each error "
+            "message really means, and a template for reporting it",
+            "Corrected a false claim in two older documents. They said the "
+            "patient sticker is masked before anything reads or stores the "
+            "image. That stopped being true in 2.19.0 when the mask was "
+            "removed, and a stale compliance claim is worse than none",
+        ],
+    },
     {
         "version": "2.36.0",
         "date": "2026-12-11",

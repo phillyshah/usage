@@ -16,7 +16,7 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.36.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.36.1**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
@@ -138,6 +138,39 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### Guides for the two people who are not me (2.36.1)
+
+`docs/USER_GUIDE.md` for the people running tickets, and
+`docs/CONTROLLER_TRIAGE.md` for the controller, who is first line when someone
+says "the system is down".
+
+The triage guide is the one with leverage. The pattern this week was a generic
+report arriving a day late, and most of the round trips were spent establishing
+facts the app can already answer: is the server up, is the AI reader reachable,
+did the file arrive whole, is the batch slow or stuck. The guide is browser-only
+— no terminal, no password — and turns the report into one specific sentence:
+
+* a 60-second check in a fixed order, stopping at the first failure
+* a table per failure mode, mapping each message the app can now produce to
+  what actually happened and who fixes it
+* which things are **normal and need no escalation** (amber cells, a two-minute
+  batch, a one-off retry), because escalating those is its own cost
+* a copy-paste report template, with "attach the file" — the five "corrupt"
+  PDFs were settled in minutes once the files arrived
+* "don't send patient names, DOBs or MRNs; error screenshots are fine"
+
+**It also corrects a false compliance claim.** `README.md` ("No patient data,
+ever. The patient sticker is masked at ingest") and `PROJECT_OVERVIEW.md`
+(principle 5, "This is a hard line, not a best-effort") have both been wrong
+since 2.19.0, when the mask was removed. Anyone reading either to answer a
+HIPAA question would have been misled. Both now state what is true, point at
+`CLAUDE.md` as the live account, and note that the default reader has no BAA.
+The README also still described the reader as Claude; it has been OpenRouter by
+default since 2.21.0.
+
+Both older design documents now carry a banner saying they describe the design
+as first drawn and have drifted, and that the work log wins where they disagree.
 
 ### The two settings that are a business judgement became levers (2.36.0)
 

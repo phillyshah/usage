@@ -9,6 +9,20 @@ build spec, plus a friendly browser UI a non-technical reviewer can walk up and
 use. See `PROJECT_OVERVIEW.md`, `LABEL_EXTRACTION_BUILD_SPEC.md`, and
 `DEVELOPER_HANDOFF.md` for the full design (read in that order).
 
+## Documentation
+
+| For | Read |
+|---|---|
+| **Using it day to day** | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) |
+| **"The system is down" — first-line triage** | [`docs/CONTROLLER_TRIAGE.md`](docs/CONTROLLER_TRIAGE.md) |
+| Current production state, and decisions not worth re-litigating | [`docs/WORK_LOG.md`](docs/WORK_LOG.md) |
+| Working on the code | [`CLAUDE.md`](CLAUDE.md), then `docs/DEVELOPER_HANDOFF.md` |
+| The original design | `docs/PROJECT_OVERVIEW.md`, `docs/LABEL_EXTRACTION_BUILD_SPEC.md` |
+
+**`docs/WORK_LOG.md` and `CLAUDE.md` are the live documents.** The spec and
+overview describe the design as first drawn and have drifted — where they
+disagree with the work log, the work log is right.
+
 ## Design DNA (non-negotiables)
 
 1. **Deterministic first, AI second.** Device data (lot, expiry, identity) comes
@@ -18,9 +32,13 @@ use. See `PROJECT_OVERVIEW.md`, `LABEL_EXTRACTION_BUILD_SPEC.md`, and
    guess (amber `FFF2CC`), or blank/unreadable (red `F4CCCC`).
 3. **Confidence comes from validation, not self-rating.** A value is confident
    because two independent sources agree or it matches reference data.
-4. **No patient data, ever.** The patient sticker is masked at ingest, before the
-   image is read, sent to the API, or stored. If it can't be located, the ticket
-   goes to a manual queue and **no image is sent anywhere**.
+4. **Patient data is NOT masked** (changed in 2.19.0 — this file used to claim
+   the opposite). The whole ticket image, patient sticker included, is read,
+   sent to the configured AI reader and stored. Andy's decision: storage is
+   HIPAA-compliant, and the mask was clipping Surgery Date and Surgeon out of
+   the header on differently-framed photos while silently producing tickets
+   with zero rows when it couldn't place itself. **The default reader has no
+   BAA** — see the PHI section of `CLAUDE.md` before changing anything here.
 
 ## How it works
 
@@ -28,11 +46,11 @@ use. See `PROJECT_OVERVIEW.md`, `LABEL_EXTRACTION_BUILD_SPEC.md`, and
 Ticket photo (held in memory only)
   → preprocess (deskew/denoise/contrast)
   → detect template (Maxx Orthopedics / Maxx Health)
-  → REDACT the patient sticker            ← PHI gate (fail safe → manual queue)
-  → store ONLY the redacted image
+  → store the image WHOLE (no mask since 2.19.0 — see above)
   → decode barcodes → parse GS1 (GTIN/LOT/expiry/mfg)
   → resolve REF → description/size, recover REF from LOT or GTIN crosswalk
-  → Claude vision fallback: header, prices, qty, totals
+  → AI reader (OpenRouter by default, not Claude): header, prices, qty, totals
+  → any cell left blank is re-read by Sonnet, then Opus
   → score each field's confidence by cross-checking sources
   → write a 3-sheet color-coded workbook (Tickets / Line Items / Legend)
       ↑
