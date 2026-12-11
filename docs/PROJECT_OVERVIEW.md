@@ -78,7 +78,7 @@ decide in the direction of these:
 
 5. **Patient data is on the ticket and is NOT excluded.** This principle used to say
    the opposite, and has been wrong since 2.19.0 — corrected here because a stale
-   compliance claim is worse than no claim. The patient mask was removed by Andy's
+   compliance claim is worse than no claim. The patient mask was removed by Ashesh's
    decision: storage is HIPAA-compliant, and the mask cost more accuracy than it bought
    (it clipped Surgery Date and Surgeon out of differently-framed headers, and when it
    could not place itself it produced tickets with zero rows). The whole image — patient
