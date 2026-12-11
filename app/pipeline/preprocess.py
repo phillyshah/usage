@@ -138,13 +138,22 @@ VISION_MAX_EDGE = 2400
 
 
 def vision_max_edge() -> int:
-    """The configured cap, falling back to the constant."""
-    from app.config import settings
+    """The cap in force: the Reading-quality panel, else `.env`, else here.
 
+    This is one of two keys where a value set in the app beats `.env` — see
+    app/tuning.py for why, and note that it inverts CLAUDE.md's usual rule.
+    """
     try:
-        n = int(getattr(settings, "vision_max_edge", 0) or 0)
-    except (TypeError, ValueError):
-        return VISION_MAX_EDGE
+        from app import tuning
+
+        n = int(tuning.vision_max_edge())
+    except Exception:          # pragma: no cover - datastore blip, import cycle
+        from app.config import settings
+
+        try:
+            n = int(getattr(settings, "vision_max_edge", 0) or 0)
+        except (TypeError, ValueError):
+            return VISION_MAX_EDGE
     return n if 400 <= n <= 8000 else VISION_MAX_EDGE
 
 

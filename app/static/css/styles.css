@@ -936,3 +936,14 @@ a { color: var(--teal-600); }
 .acc-table .acc-zero { color: var(--ink-500); font-weight: 400; }
 .acc-eg { color: var(--ink-500); font-size: .85rem; text-align: left !important; }
 .acc-eg code { background: var(--bg); padding: 1px 4px; border-radius: 3px; }
+
+
+/* ---- Reading-quality levers ------------------------------------------- */
+.lever-row { display: flex; align-items: center; gap: 14px; margin: 4px 0 2px; }
+.lever-range { flex: 1; max-width: 420px; accent-color: var(--accent, #2f6feb); }
+.lever-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 72px;
+  color: var(--ink-700);
+}

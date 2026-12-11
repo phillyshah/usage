@@ -109,6 +109,20 @@ re-litigating, and open threads.
 - The Debug Console shows per-step durations (`step.ms`). Use it instead of
   asking whether something is "normal".
 
+## Reading-quality levers (2.36.0) — THE PANEL BEATS .env
+- `VISION_MAX_EDGE` and `BARCODE_EXTRA_SCALES` are user-settable in the
+  **Reading quality** panel (Reference tab), stored in `app_settings` under
+  `tuning_*`. **For these two keys only, precedence is panel > .env > code** —
+  the opposite of the rule above. A lever that lost to a config line would be a
+  trap, so `tuning.state()` reports `source` and the screen says which is live.
+- Read them through `app/tuning.py`, never `settings.*` directly, or a change
+  made in the app will not take effect.
+- Out-of-range or non-numeric stored values are logged and ignored; a datastore
+  failure falls back to the configured value. A preference lookup must never
+  stop a batch.
+- Bounds are 1200-3600px. Below ~15px of glyph height REF codes lose
+  characters; above 2400 nothing has been measured to improve.
+
 ## What the AI reader is sent (2.35.0)
 - **`VISION_MAX_EDGE` is 2400, and it is an ACCURACY setting, not a cost one.**
   At the old 1600, a letter page put REF small print at ~12.6px of glyph height

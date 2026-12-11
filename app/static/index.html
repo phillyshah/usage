@@ -551,6 +551,55 @@
         </div>
       </section>
 
+      <section class="card" aria-labelledby="reading-title">
+        <h2 class="step-title" id="reading-title">Reading quality</h2>
+        <p class="step-help">
+          Two settings that trade accuracy against cost and time. Both are
+          measured, both are reversible, and the numbers below update as you
+          move them &mdash; so you can see what a change buys before saving it.
+        </p>
+
+        <form id="reading-form" class="step-body">
+          <label class="field-label" for="reading-edge">
+            How large a picture the AI reader gets
+          </label>
+          <div class="lever-row">
+            <input type="range" id="reading-edge" class="lever-range"
+                   min="1200" max="3600" step="200" value="2400"
+                   aria-describedby="reading-edge-help" />
+            <output id="reading-edge-value" class="lever-value">2400px</output>
+          </div>
+          <p class="step-help" id="reading-edge-help">
+            Small print on a label arrives at
+            <strong id="reading-edge-px">&mdash;</strong>, and the reading costs
+            <strong id="reading-edge-cost">&mdash;</strong>.
+            Below about 15px a REF code starts losing characters; above 2400
+            nothing has been measured to improve.
+          </p>
+
+          <label class="check-row">
+            <input type="checkbox" id="reading-second-pass" />
+            <span>
+              Scan each ticket for barcodes a second time
+              <span class="muted-note">
+                &mdash; finds about a quarter more barcodes, so fewer blank Lot
+                and Expiry cells. Adds roughly 12 seconds per ticket.
+              </span>
+            </span>
+          </label>
+
+          <div class="step-actions">
+            <button type="submit" id="reading-save" class="btn btn-primary">Save</button>
+            <button type="button" id="reading-reset" class="btn btn-secondary">
+              Back to the recommended settings
+            </button>
+          </div>
+        </form>
+
+        <div id="reading-result" class="result-area" hidden></div>
+        <p class="muted-note" id="reading-source"></p>
+      </section>
+
       <section class="card" aria-labelledby="notify-title">
         <h2 class="step-title" id="notify-title">Daily status email</h2>
         <p class="step-help">

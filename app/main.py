@@ -613,6 +613,35 @@ def reference_status():
 # ---------------------------------------------------------------------------
 # Weekday status email — "did anyone actually run this today?"
 # ---------------------------------------------------------------------------
+@app.get("/settings/reading")
+def reading_settings():
+    """The reading-quality levers, their live values and what each costs."""
+    from app import tuning
+
+    return tuning.state()
+
+
+@app.put("/settings/reading")
+def set_reading_settings(payload: dict = Body(default=None)):
+    """Change a reading-quality lever. Takes effect on the next ticket read."""
+    from app import tuning
+
+    body = payload or {}
+    try:
+        return tuning.save(
+            vision_edge=body.get("vision_max_edge"),
+            second_barcode_pass=body.get("second_barcode_pass"),
+        )
+    except ValueError as e:
+        # A string detail, the house pattern: api.js only unwraps a server
+        # message when it is one.
+        return JSONResponse({"detail": str(e)}, status_code=400)
+    except Exception as e:
+        log.exception("could not save the reading settings")
+        return JSONResponse(
+            {"detail": f"Could not save the setting: {e}"}, status_code=500)
+
+
 @app.get("/notifications")
 def notifications_get():
     """Current settings plus whether mail can be sent at all, in words."""

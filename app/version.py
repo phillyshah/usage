@@ -5,9 +5,28 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.35.0"
+VERSION = "2.36.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.36.0",
+        "date": "2026-12-11",
+        "notes": [
+            "New 'Reading quality' panel in Reference. The two settings that "
+            "trade accuracy against cost and time are now sliders and a "
+            "checkbox, not server config \u2014 changing one takes effect on the "
+            "next ticket, with no deploy",
+            "How large a picture the AI reader gets: the panel shows how tall "
+            "the small print on a label arrives and what the reading costs "
+            "per thousand tickets, updating as you move it, so you can see "
+            "what a change buys before saving it",
+            "Whether each ticket is scanned for barcodes twice: finds about a "
+            "quarter more barcodes and adds roughly 12 seconds a ticket",
+            "Values that would make tickets unreadable are refused with a "
+            "reason, and the panel says whether the live setting came from "
+            "here or from the server",
+        ],
+    },
     {
         "version": "2.35.0",
         "date": "2026-12-10",

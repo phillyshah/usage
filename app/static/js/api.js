@@ -118,6 +118,20 @@ export const api = {
    * One small live call to the AI reader. Answers in seconds, where the only
    * other way to learn the reader is misconfigured was to run a whole batch.
    */
+  /** GET /settings/reading -> the reading-quality levers and what they cost. */
+  readingSettings() {
+    return request("/settings/reading", { method: "GET" });
+  },
+
+  /** PUT /settings/reading {vision_max_edge?, second_barcode_pass?} */
+  saveReadingSettings(body) {
+    return request("/settings/reading", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  },
+
   visionHealth() {
     return request("/health/vision", { method: "GET" });
   },
