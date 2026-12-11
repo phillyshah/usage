@@ -5,9 +5,17 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.36.1"
+VERSION = "2.36.2"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.36.2",
+        "date": "2026-12-11",
+        "notes": [
+            "Both guides are now also available as Word files, for handing to "
+            "someone or printing",
+        ],
+    },
     {
         "version": "2.36.1",
         "date": "2026-12-11",
