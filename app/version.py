@@ -5,9 +5,18 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.37.0"
+VERSION = "2.37.1"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.37.1",
+        "date": "2026-12-11",
+        "notes": [
+            "The controller's triage guide now points at the in-app "
+            "'Something not working?' section, so he can send people there "
+            "instead of relaying problems they could have solved themselves",
+        ],
+    },
     {
         "version": "2.37.0",
         "date": "2026-12-11",
