@@ -5,9 +5,54 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.37.0"
+VERSION = "2.39.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.39.0",
+        "date": "2026-12-31",
+        "notes": [
+            "A second or third reader is now asked only about the cells the "
+            "reader before it left empty, instead of re-reading and re-writing "
+            "the whole ticket — the written answer for a six-line ticket drops "
+            "from about 577 tokens to about 95",
+            "Fixed a way a re-read could have put a price against the wrong "
+            "implant: the two reads' lines are now paired by the line number "
+            "on the ticket rather than by their position in the list",
+        ],
+    },
+    {
+        "version": "2.38.0",
+        "date": "2026-12-31",
+        "notes": [
+            "How hard the AI readers think is now a setting (VISION_EFFORT) "
+            "rather than fixed in the code, so it can be measured instead of "
+            "argued about — it is the one setting that moves what the reading "
+            "costs, because the second and third readers' thinking is most of "
+            "their bill",
+            "Added a sweep that reads the same real tickets at each setting "
+            "and reports the cost against what each one actually read, so the "
+            "trade is a number rather than a guess",
+            "Nothing about the reading changed: the default is the same "
+            "setting that has shipped since 2.20.0",
+        ],
+    },
+    {
+        "version": "2.37.2",
+        "date": "2026-12-11",
+        "notes": [
+            "The written guides now name Ashesh rather than Andy",
+        ],
+    },
+    {
+        "version": "2.37.1",
+        "date": "2026-12-11",
+        "notes": [
+            "The controller's triage guide now points at the in-app "
+            "'Something not working?' section, so he can send people there "
+            "instead of relaying problems they could have solved themselves",
+        ],
+    },
     {
         "version": "2.37.0",
         "date": "2026-12-11",

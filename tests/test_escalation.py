@@ -297,11 +297,20 @@ def _run(first, *escalated, ladder=(SONNET, OPUS)):
     queue = list(escalated)
     rungs = [{"provider": "anthropic", "model": m, "spec": m} for m in ladder]
 
-    def fake_extract(img, media_type="image/jpeg", escalate=False):
+    asked = []
+
+    def fake_extract(img, media_type="image/jpeg", escalate=False,
+                     effort=None, fields=None):
         if not escalate:
             calls.append("primary")
+            # The primary reads the whole ticket; narrowing it would be asking
+            # the cheap model to guess which cells the expensive one will want.
+            assert fields is None, "the primary read must not be narrowed"
             return first
         calls.append(escalate["model"] if isinstance(escalate, dict) else "escalated")
+        # Since 2.39.0 a rung is asked only for the cells still red. Record it
+        # so the per-rung narrowing can be asserted on.
+        asked.append(set(fields or ()))
         return queue.pop(0) if queue else first
 
     with patch.object(run.vision, "extract_handwritten", side_effect=fake_extract), \
@@ -310,7 +319,7 @@ def _run(first, *escalated, ladder=(SONNET, OPUS)):
          patch.object(run, "_grid_crop", return_value=None), \
          patch.object(run.barcode, "decode_region", return_value=[]):
         summary = run.process_ticket(ticket)
-    return summary, calls
+    return summary, calls, asked
 
 
 def _flags(ticket_id):
@@ -319,35 +328,42 @@ def _flags(ticket_id):
 
 def test_a_ticket_with_everything_filled_is_not_escalated():
     """The whole saving depends on this: a good read must cost one call."""
-    summary, calls = _run(_read(surgeon="Konkin", hospital="Enloe",
+    summary, calls, asked = _run(_read(surgeon="Konkin", hospital="Enloe",
                                 date="2026-09-28", price=1300))
     assert calls == ["primary"], "a complete ticket must not pay for a second read"
     assert "escalated_to" not in summary
 
 
 def test_a_gap_goes_to_the_cheaper_reader_first():
-    summary, calls = _run(
+    summary, calls, asked = _run(
         _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=None),
         _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=1300))
     assert calls == ["primary", SONNET], "Opus must not be paid for what Sonnet read"
     assert summary["escalated_to"] == SONNET
+    # Only the red cell. Re-reading the four escalate fields when one is empty
+    # is three fields of output nobody needed — and output is the majority of
+    # what a rung costs.
+    assert asked == [{"unit_price"}]
 
 
 def test_what_the_cheaper_reader_also_misses_goes_on_to_opus():
     """The point of the third rung: still red after Sonnet is the only state
     that has ever justified Opus money."""
     gap = _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=None)
-    summary, calls = _run(
+    summary, calls, asked = _run(
         gap,                                                     # primary: no price
         gap,                                                     # Sonnet: still none
         _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=1300))
     assert calls == ["primary", SONNET, OPUS]
     assert summary["escalated_to"] == OPUS
     assert db.lines_for_ticket(summary["ticket_id"])[0]["unit_price"] == 1300
+    # Each rung is asked only for what is STILL red when its turn comes, not
+    # for the gap set the ladder started with.
+    assert asked == [{"unit_price"}, {"unit_price"}]
 
 
 def test_the_second_read_reaches_the_stored_ticket():
-    summary, _ = _run(
+    summary, _, asked = _run(
         _read(surgeon=None, hospital="Enloe", date="2026-09-28", price=1300),
         _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=1300))
     assert db.get_ticket(summary["ticket_id"])["surgeon"] == "Konkin"
@@ -356,7 +372,7 @@ def test_the_second_read_reaches_the_stored_ticket():
 def test_the_ticket_says_which_model_re_read_it_and_why():
     """Nobody should have to wonder which model produced a value — and with two
     possible re-readers that question now has two answers."""
-    summary, _ = _run(
+    summary, _, asked = _run(
         _read(surgeon=None, hospital="Enloe", date="2026-09-28", price=1300),
         _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=1300))
     flags = _flags(summary["ticket_id"])
@@ -366,7 +382,7 @@ def test_the_ticket_says_which_model_re_read_it_and_why():
 
 def test_each_rung_is_recorded_separately():
     gap = _read(hospital="Enloe", date="2026-09-28", price=1300)   # no surgeon
-    summary, _ = _run(gap, gap,
+    summary, _, asked = _run(gap, gap,
                       _read(surgeon="Konkin", hospital="Enloe",
                             date="2026-09-28", price=1300))
     flags = _flags(summary["ticket_id"])
@@ -377,7 +393,7 @@ def test_each_rung_is_recorded_separately():
 
 def test_a_gap_no_reader_fills_is_reported_not_hidden():
     gap = _read(hospital="Enloe", date="2026-09-28", price=1300)
-    summary, calls = _run(gap, gap, gap)
+    summary, calls, asked = _run(gap, gap, gap)
     assert calls == ["primary", SONNET, OPUS]
     assert "still empty" in _flags(summary["ticket_id"])
 
@@ -387,7 +403,7 @@ def test_a_failed_rung_leaves_the_read_standing_and_tries_the_next_one():
     cost the ticket its remaining chance at the gap."""
     broken = {"header": {}, "lines": [], "freight": _f(None, "low"),
               "grand_total": _f(None, "low"), "error": "APIStatusError: 500"}
-    summary, calls = _run(
+    summary, calls, asked = _run(
         _read(surgeon="Konkin", hospital=None, date="2026-09-28", price=1300),
         broken,
         _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=1300))
@@ -399,7 +415,7 @@ def test_a_failed_rung_leaves_the_read_standing_and_tries_the_next_one():
 
 
 def test_nothing_is_escalated_when_escalation_is_unavailable():
-    summary, calls = _run(
+    summary, calls, asked = _run(
         _read(surgeon=None, hospital="Enloe", date="2026-09-28", price=1300),
         ladder=())
     assert calls == ["primary"]
@@ -435,3 +451,20 @@ def test_an_unreachable_second_reader_does_not_fail_the_preflight():
     assert out["ok"] is True
     assert all(r["ok"] is False for r in out["escalation"])
     assert "404 model not found" in out["escalation"][0]["error"]
+
+
+def test_the_gap_set_shrinks_between_rungs_so_opus_is_asked_for_less():
+    """The saving, stated as a test.
+
+    Primary leaves surgeon AND the price red. Sonnet reads the surgeon but not
+    the price. Opus must then be asked about the price alone — paying Opus to
+    re-read and re-state a surgeon that Sonnet already got is exactly the
+    output nobody needed.
+    """
+    summary, calls, asked = _run(
+        _read(surgeon=None, hospital="Enloe", date="2026-09-28", price=None),
+        _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=None),
+        _read(surgeon="Konkin", hospital="Enloe", date="2026-09-28", price=1300))
+    assert calls == ["primary", SONNET, OPUS]
+    assert asked == [{"surgeon", "unit_price"}, {"unit_price"}]
+    assert db.lines_for_ticket(summary["ticket_id"])[0]["unit_price"] == 1300

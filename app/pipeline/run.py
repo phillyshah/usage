@@ -240,7 +240,12 @@ def process_ticket(ticket: dict) -> dict:
                 break
             log.info("ticket %s: re-reading with %s because %s came back empty",
                      ticket_id, rung["model"], sorted(gaps))
-            second = vision.extract_handwritten(vision_bytes, escalate=rung)
+            # Only the cells that are still red. The rung still sees the
+            # whole page — it just stops writing out, and deliberating over,
+            # the cells the reads before it already filled. Output is the
+            # majority of what a rung costs.
+            second = vision.extract_handwritten(vision_bytes, escalate=rung,
+                                                fields=gaps)
             if second.get("error"):
                 # The rung failed, not the ticket. Carry on down the ladder:
                 # the next reader is a different model on a different request,

@@ -8,7 +8,7 @@ The user-facing release notes live in `app/version.py` (`CHANGELOG`), which is
 what the app's "What's New" panel reads. Root `CHANGELOG.md` is the formal
 Keep-a-Changelog record and stopped being maintained after 2.0.0.
 
-Last updated: 2026-11-02.
+Last updated: 2026-12-31.
 
 ---
 
@@ -16,7 +16,7 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.37.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.39.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
@@ -34,7 +34,7 @@ PRs this cycle, all merged: #33 (2.9.0), #34 (2.10.0), #35 (2.11.0),
 ## Open threads
 
 **1. ~~The patient mask does not cover every layout.~~ CLOSED 2026-09-30 — the
-mask was removed entirely.** Andy's decision, on the grounds that storage is
+mask was removed entirely.** Ashesh's decision, on the grounds that storage is
 HIPAA-compliant so the mask was not buying the protection it cost.
 
 It cost a lot. The band was placed by fixed fractional coordinates, so on a
@@ -121,7 +121,7 @@ the initials populated in column D.
 
 Two OOM diagnoses in two days, both from reading code, both shipped as the
 answer, and the failure came back after each. The fixes were real — the
-measurements behind them hold — but neither was demonstrably Andy's failure,
+measurements behind them hold — but neither was demonstrably Ashesh's failure,
 because **nobody could see memory move on the box.** An OOM kill leaves no
 traceback: the process stops, Docker restarts it, and the log tail you get
 afterwards is a healthy process doing normal work.
@@ -138,6 +138,146 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### A rung is asked only for what is still red (2.39.0)
+
+2.38.0 left this as the biggest remaining lever: every rung re-read the whole
+ticket and returned the whole JSON even when one cell was red, because
+`USER_INSTRUCTION` was static on all three. `narrowed_instruction()` now names
+the still-empty fields, and `process_ticket` passes the gaps as they stand when
+each rung's turn comes — not the set the ladder started with. A ticket where
+the primary missed the surgeon and a price, and Sonnet reads the surgeon, asks
+Opus about the price alone.
+
+**OMIT, not null — that distinction is the entire saving, and I had it wrong
+first.** The initial instruction asked for `null` in the unasked fields.
+Measured on a realistic response, that is **90-92% of the full JSON**: the
+`{"value": null, "confidence": "low"}` wrapper plus the key costs nearly what a
+real answer costs. Omitting the keys outright instead:
+
+| Ticket | Full response | One line field | One header field |
+|---|---|---|---|
+| 3 lines | ~357 tok | ~50 | — |
+| 6 lines | ~577 tok | ~95 | ~36 |
+| 10 lines | ~870 tok | ~155 | — |
+
+Omission needs nothing downstream, which is why it is safe to ask for:
+`merge_reads` already treats a missing key as "no opinion", because
+`_first_non_null` runs over the union of both reads' keys and a `.get` miss
+returns None.
+
+**What is NOT measured is the thinking,** and that is the part that would
+actually matter. These models bill thinking as output and it dwarfs the written
+answer, so the hope is that a model asked for one cell deliberates over one
+cell. That is a hypothesis. **The written JSON above is the only thing that has
+been counted** — the real per-call saving needs `/metrics/spend` before and
+after, or a run of `scripts/effort_sweep.py`, which reports output tokens per
+read.
+
+**A latent misalignment bug fell out of doing this, and it was the real find.**
+`merge_reads` paired the two reads' line rows **by position**. If the second
+reader ever returned five rows where the first read six — because it skipped a
+line it could not see, or, after this change, because it answered only where
+the asked-for field exists — then row 0 of the second read is row 3 of the
+first, and the merge writes a price onto the wrong implant. **A price on the
+wrong line is worse than no price: it reconciles against the grand total and
+nobody looks again.** `_merge_lines` now pairs by the `index` the model
+returns, falling back to position when the indices are missing, duplicated or
+non-overlapping (and logging the non-overlapping case). `index` has been in the
+prompt's Shape block since 2.17.0 and was read by nothing until now.
+
+That bug was reachable before this release, not created by it. The narrowing
+would have made it likely rather than possible.
+
+**Tests.** `tests/test_narrowed_reads.py` is 19 cases, and the ones that matter
+are the pairing ones — a short second read, omitted top-level keys, a line
+carrying only an index, duplicate indices, non-overlapping indices, string
+indices, and a line only the second read saw.
+`test_the_gap_set_shrinks_between_rungs_so_opus_is_asked_for_less` is the
+saving stated as a test. 618 passed, 2 skipped.
+
+**Not done:** nothing here has been run against a real ticket. The merge
+behaviour is covered by unit tests, but whether a narrowed instruction makes a
+model read a price *better, worse or the same* is unmeasured, and that is the
+risk worth naming — it is the one change in 2.38.0/2.39.0 that touches what the
+model is asked to do rather than only what it costs.
+
+### Where the tokens actually go, and the one lever on it (2.38.0)
+
+Ashesh asked whether we use tokens efficiently, saying we keep hitting token
+limits. **Those were spend caps, not token limits** — the OpenRouter $25
+workspace budget and an Anthropic 403. Nothing here is near a context limit:
+the largest request the app sends is ~6,400 input tokens against a 1M window.
+
+**The profile, priced against the published rates fetched 2026-12-31.** Input
+per Anthropic call is fixed and small: ~4,784 image tokens + ~1,624 system
+prompt + 15 instruction. Per 1,000 reads, varying only the output length:
+
+| Rung | 800 out | 1,500 out | 3,000 out |
+|---|---|---|---|
+| Sonnet 5.5/5.6 ($2/$10) | $17.76 | $24.76 | $39.76 |
+| Opus 5.5/5.6 ($4/$20) | $35.52 | $49.52 | $79.52 |
+
+Against **$1.19 per 1,000** for the primary qwen read. One escalation is
+15-65x the primary, so **~90% of the bill is the ladder** and output tokens are
+40-75% of each escalated call. 2.35.0 spent its effort on the image, which is
+~10% of the bill and, as it turns out, capped anyway (below).
+
+**So effort is the lever, and it is now `VISION_EFFORT`.** `high` was
+hardcoded from 2.20.0. It is a deliberate raise — `medium` is the default on
+Opus 5.5/5.6 and Sonnet 5.6 — and effort scales thinking, which is billed as
+output. The default is unchanged, so this release moves no bill by itself.
+
+**It was NOT lowered, and that is the point.** Published curves differ by a
+factor of several between workloads: on coding, Sonnet 5.5 at `medium` scored
+~7 points below `high`; on research, `low` to `high` moved a rubric score
+54.5 -> 57.7 for 3x the money. Reading fixed fields off a form into a fixed
+JSON schema is measured nowhere. Two OOM fixes in this project shipped on
+inference from reading code and the failure came back each time; lowering
+effort on the same reasoning would cost accuracy on the invoice figures. So
+`scripts/effort_sweep.py` exists instead: same real tickets, each level,
+repeats, reporting cost against what each level actually read. **"The curve is
+steep, keep high" is a successful run of it.**
+
+The sweep refuses to spend without `--yes`, prints an estimate first, refuses
+to write its output inside the repo (the files carry read prices, surgeon,
+hospital, dates — `.gitignore` blocks ticket *images*, not that), and drops
+patient initials unless asked. It grades level-vs-level agreement by default
+because there are no golden answers for these tickets; `--golden` scores
+properly against hand-checked values, and only that can show a level reading
+*better*.
+
+**Correction to 2.35.0: `VISION_MAX_EDGE=2400` does not reach the Anthropic
+readers.** Anthropic sizes and bills images in 28x28 patches, capped at 4,784
+visual tokens per page. A letter-aspect ticket hits that cap at ~2,180px on the
+long edge (1685x2180 = 4,758 tokens; 1855x2400 = 5,762, over). The API
+downscales to the cap before reading, so the rungs see ~2,180px — about 17.2px
+of glyph height, not the 18.9 recorded in 2.35.0. Above ~2,180 the setting
+costs nothing extra and gains nothing there. The long-edge limit is 2,576px but
+the token cap binds first. **qwen has its own limits, so the primary read is
+unaffected and the 1600 -> 2400 REF measurement stands for it** — which is the
+read that measurement was taken on. No code change: the setting is right, the
+note about it was wrong.
+
+**Levers deliberately skipped, so nobody re-litigates them.** Prompt caching is
+already correct *and already exhausted* — the prefix is ~1,624 tokens, so
+read-vs-write is fractions of a cent, and the input is a unique image per
+request, which can never cache; the usual #1 cost lever does not apply to this
+workload. The Batch API is 50% off everything and genuinely fits a nightly run
+nobody waits on, but the ladder is sequential and interleaved with assembly,
+OpenRouter has no equivalent, and at ~100 tickets/day the ceiling is a few
+dollars a month — revisit at 10x volume. A Haiku rung is 1/20th of Sonnet but
+unlikely to read what qwen missed; both are small models. Lowering `max_tokens`
+truncates mid-JSON, which is the 2.20.0 failure.
+
+**Open threads.** (1) The escalation rate is still a guess — `/metrics/spend`
+has the real split and would turn the "~90%" above into a measured number.
+(2) Every rung re-reads the whole ticket and returns the whole JSON even when
+one cell is red; `USER_INSTRUCTION` is static on every rung. Naming the still-
+empty fields would cut output tokens, the dominant cost, without touching the
+image. (3) Sonnet 5.6 and Opus 5.6 are the same price as the 5.5 models, so
+moving up is free capability — but the VPS `.env` pin blocks it, and Opus 5.6
+requires 30-day data retention, which is a PHI-posture decision.
 
 ### Triage where the problem appears (2.37.0)
 
@@ -237,7 +377,7 @@ a batch, which is the whole lesson of the storage week.
 
 ### The sizing that DID matter was the picture the model gets (2.35.0)
 
-Andy asked again for automatic sizing. Five things were measured and ruled out
+Ashesh asked again for automatic sizing. Five things were measured and ruled out
 first, and then the sixth was the one that mattered.
 
 **Ruled out, with numbers:**
@@ -260,7 +400,7 @@ more buys no accuracy". That was never measured, and the arithmetic does not
 support it. A letter page at 1600px puts a REF line at about **12.6 pixels** of
 glyph height — the bottom edge of reliable OCR — and every ticket arrives at
 exactly that size, because the cap is on the long edge and tickets are all
-roughly letter-shaped. It is the obvious candidate for the real misread Andy
+roughly letter-shaped. It is the obvious candidate for the real misread Ashesh
 hit: `MO-MSFC-52/MF` read as `MO-MSC-52/MF`, one character dropped.
 
     1600 -> ~12.6px      2400 -> ~18.9px      2800 -> ~22px
@@ -284,7 +424,7 @@ in two minutes.
 
 ### There is no right size to render at — pool instead (2.34.0)
 
-Andy asked for a feature letting users resize PDFs to our requirements. The
+Ashesh asked for a feature letting users resize PDFs to our requirements. The
 measurements say the requirement does not exist, and that something better
 does.
 
@@ -351,7 +491,7 @@ the two above are not.
 
 ### Why all five said the same thing (2.33.0)
 
-Andy asked why every one of the five showed "couldn't upload" with the same
+Ashesh asked why every one of the five showed "couldn't upload" with the same
 message. It is a reporting bug, and it means **we never knew they failed for
 the same reason**:
 
@@ -387,7 +527,7 @@ gone by the time somebody is looking at the blank column.
 
 ### The five "corrupt" PDFs were not corrupt (2.32.1)
 
-Andy sent the actual files. Every one of them is fine:
+Ashesh sent the actual files. Every one of them is fine:
 
 | file | bytes | `%PDF-` | `%%EOF` | opens |
 |---|---|---|---|---|
@@ -546,7 +686,7 @@ What the week did leave behind, and what to use when it does:
 run — does Storage answer a small request, where is the size cliff, and is a
 293 KB POST slow to every host or only to Supabase.
 
-**Not caused by the model work.** Andy asked, reasonably, since it coincided.
+**Not caused by the model work.** Ashesh asked, reasonably, since it coincided.
 2.27/2.28 touched `config.py`, `modelnames.py`, `run.py`, `vision.py`,
 `app.js`, `version.py` — never `db.py` or `storage.py`, which nothing touched
 until 2.30.1. `requirements.txt` has not changed since 2.21.0, so the pip layer
@@ -664,7 +804,7 @@ main.py:920 _run -> transient.py:67 retry -> run.py:83 ingest_image
 
 `put_object` runs **before** any barcode or model work, so the two minutes and
 the 500 were one event, not two. The barcode measurements below are real; they
-are just not what Andy was waiting on.
+are just not what Ashesh was waiting on.
 
 What actually happened, and the arithmetic is the whole story:
 
@@ -700,9 +840,9 @@ Two other things came out of that traceback:
 ### Where two minutes goes on a distributor form (2.30.0)
 
 **Superseded as an explanation — see the entry above.** The measurements stand
-and the latency is real, but it was not what Andy was waiting on.
+and the latency is real, but it was not what Ashesh was waiting on.
 
-Andy asked whether a 2+ minute debug trace was normal. Measured on the real
+Ashesh asked whether a 2+ minute debug trace was normal. Measured on the real
 sideways HCA form:
 
 | | |
@@ -723,7 +863,7 @@ read, red after Sonnet, and red after Opus. The 251-re-reads-250-still-empty
 measurement said this would happen; what it did not say was that the latency
 would double along with it.
 
-Not changed unilaterally — Andy has decided the escalation policy twice and it
+Not changed unilaterally — Ashesh has decided the escalation policy twice and it
 is his call. What changed is that the Debug Console now shows per-step
 durations, so the question is answerable from the trace instead of from me.
 
@@ -766,7 +906,7 @@ when it pooled two passes.
 
 On 2 November the host OOM killer took uvicorn out **five times in twenty
 minutes**, at ~5.3 GB RSS each time, on a 7.9 GB box with no swap. Every
-request in flight got a 502 from Traefik, so what Andy saw was *"We couldn't
+request in flight got a 502 from Traefik, so what Ashesh saw was *"We couldn't
 upload your tickets — Bad Gateway"* on a perfectly good photo. The upload was
 not the cause; it was just what was in flight.
 
@@ -819,7 +959,7 @@ Opus filled the gap exactly once.
 
 **2.27.0 drew the wrong conclusion from that number** and dropped `unit_price`
 from `VISION_ESCALATE_FIELDS` — no re-read at all when a price was the only
-gap. It was merged and reversed the same day, on Andy's call, and the reversal
+gap. It was merged and reversed the same day, on Ashesh's call, and the reversal
 is the better reading of the same data:
 
 * Most of those prices are not written on the ticket, so no reader can recover
@@ -1339,7 +1479,7 @@ extraction's. It reads `call_args_list[0]` now.
 
 ### 2.22.0 — Two things volume was going to break
 
-Both reported by Andy on the first good run through OpenRouter.
+Both reported by Ashesh on the first good run through OpenRouter.
 
 **Uploads were dropping photos.** Four of a batch came back as "couldn't be
 uploaded — Server disconnected". That error is a transient HTTP/2 drop from the
@@ -1351,7 +1491,7 @@ sinking a batch was instead discarding four good photos.
 The retry loop is now one shared `transient.retry()` used by both paths rather
 than a copy in each, which is what let them drift apart in the first place. The
 backoff matters as much as the retry: under contention, spreading out beats
-hammering through, and Andy's volume is rising every month.
+hammering through, and Ashesh's volume is rising every month.
 
 **Surgery dates from prior years.** A ticket read "Sept. 28, 2024" while its own
 patient sticker gave a DOS of 9/28/2026. These tickets are always from the
@@ -1368,7 +1508,7 @@ that will actually happen and the one a naive implementation gets wrong.
 
 ### 2.21.0 — A second reader, because the first one hit a spend cap
 
-The 2.20.0 preflight paid for itself on its first run. Andy deployed, hit the
+The 2.20.0 preflight paid for itself on its first run. Ashesh deployed, hit the
 button, and got the answer in seconds:
 
 > You have reached your specified API usage limits. You will regain access on
@@ -1414,7 +1554,7 @@ second place for a failure to go quiet, which is the whole lesson of 2.19.0 and
 **PHI, stated plainly because it is the cost of this change.** The ticket image
 is sent whole, patient sticker included, and **OpenRouter publishes no BAA** —
 nor does the upstream provider it routes to. Masking was offered and declined;
-Andy approved sending unmasked on 2026-09-30 to cut cost. The standing rule now
+Ashesh approved sending unmasked on 2026-09-30 to cut cost. The standing rule now
 lives in CLAUDE.md so it is a decision on the record. Two things do not follow
 from the code and have to be done in their console: OpenRouter's own prompt
 logging is an account setting, and the alternative — re-masking — would mean
@@ -1426,7 +1566,7 @@ situation correctly.
 
 ### 2.20.0 — The fix that broke it a second way
 
-2.19.0 shipped, merged, deployed. Andy re-ran the same nine tickets and got the
+2.19.0 shipped, merged, deployed. Ashesh re-ran the same nine tickets and got the
 new banner: **"9 tickets couldn't be read."**
 
 The banner was 2.19.0's error reporting working exactly as intended. The failure

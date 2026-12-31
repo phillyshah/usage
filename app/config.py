@@ -97,6 +97,25 @@ class Settings(BaseSettings):
     # History spend panel shows it either way. Lower it to trade back.
     vision_max_edge: int = 2400
 
+    # How hard the Anthropic readers think. ONE PLACE, because the sweep in
+    # scripts/effort_sweep.py has to be able to change it without editing the
+    # request builder — a sweep that edits code is a sweep nobody re-runs.
+    #
+    # "high" is what shipped from 2.20.0 to 2.37.2, so leaving this alone
+    # changes nothing. It is worth knowing that "high" is a deliberate RAISE:
+    # the default on Opus 5.5/5.6 and Sonnet 5.6 is "medium". Effort scales
+    # thinking, and thinking is billed as output — which is 40-75% of what an
+    # escalated read costs, against an image input that is fixed at Anthropic's
+    # 4,784-visual-token cap. So this is the only lever on escalation spend
+    # that is worth anything, and the only one with a quality cost attached.
+    #
+    # DO NOT lower it on a hunch. Published curves say the cost of effort is
+    # per-workload: on coding, Sonnet 5.5 at "medium" scored ~7 points below
+    # "high"; on research, "low" to "high" moved a rubric score 54.5 -> 57.7
+    # for 3x the money. Field extraction against a fixed JSON schema has not
+    # been measured — ours is the only measurement that counts. Run the sweep.
+    vision_effort: str = "high"
+
     # --- Supabase (Postgres + Storage) ---
     # Explicit, because the defaults are not ours to rely on and the storage
     # one bit: create_client() with no options leaves storage3 on its own

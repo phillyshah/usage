@@ -34,7 +34,7 @@ disagree with the work log, the work log is right.
    because two independent sources agree or it matches reference data.
 4. **Patient data is NOT masked** (changed in 2.19.0 — this file used to claim
    the opposite). The whole ticket image, patient sticker included, is read,
-   sent to the configured AI reader and stored. Andy's decision: storage is
+   sent to the configured AI reader and stored. Ashesh's decision: storage is
    HIPAA-compliant, and the mask was clipping Surgery Date and Surgeon out of
    the header on differently-framed photos while silently producing tickets
    with zero rows when it couldn't place itself. **The default reader has no
