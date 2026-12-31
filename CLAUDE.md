@@ -138,6 +138,23 @@ re-litigating, and open threads.
   field extraction into a fixed JSON schema is measured nowhere. Run
   `scripts/effort_sweep.py` on real tickets; "the curve is steep, keep high" is
   a successful result.
+- **A rung is asked only for the cells still red (2.39.0), and it OMITS the
+  rest rather than nulling them.** That distinction is the whole saving:
+  null-filling measured at 90-92% of the full response, because
+  `{"value": null, "confidence": "low"}` plus the key costs nearly what a real
+  answer costs. Omitting takes a 6-line ticket's written JSON from ~577 tokens
+  to ~95 (one line field) or ~36 (one header field). **The thinking reduction
+  is a HYPOTHESIS, not a measurement** — only the written JSON has been
+  counted. `narrowed_instruction()` builds it; `process_ticket` passes the
+  gaps that are still red when each rung's turn comes, not the set the ladder
+  started with.
+- **`merge_reads` pairs lines by the model's `index`, not by position
+  (2.39.0).** This is load-bearing for the above and fixes a latent bug: a
+  second read returning five rows where the first read six put a price against
+  the wrong implant, and a wrong price still reconciles against the grand
+  total, so nobody looks again. Position is still the fallback when indices
+  are missing, duplicated or non-overlapping. `index` had been in the prompt
+  since 2.17.0 and read by nothing.
 - **Prompt caching is already done and already exhausted.** The system prompt
   is static, carries `cache_control`, and the image follows it. But the prefix
   is only ~1,624 tokens, so read-vs-write is fractions of a cent, and the input

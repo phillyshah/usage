@@ -421,6 +421,63 @@ def _first_non_null(*fields):
     return {"value": None, "confidence": "low"}
 
 
+def _line_index(row: dict, position: int) -> int:
+    """Which line of the ticket this row is, by the model's own numbering.
+
+    The prompt has asked for an "index" on every line since 2.17.0 and nothing
+    read it until 2.39.0. Falls back to position when it is missing or not an
+    int — an older cached read, or a model that dropped the key.
+    """
+    raw = row.get("index")
+    if isinstance(raw, bool):  # bool is an int subclass; not an index
+        return position
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, str) and raw.strip().lstrip("-").isdigit():
+        return int(raw.strip())
+    return position
+
+
+def _merge_lines(plines: list, elines: list) -> list:
+    """Pair two reads' line rows, BY INDEX where both reads number them.
+
+    Pairing by POSITION was the bug waiting to happen. If the second reader
+    returns five rows where the first read six — because it skipped a line it
+    could not see, or because 2.39.0 asked it for one field and it answered
+    only where that field exists — then row 0 of the second read is row 3 of
+    the first, and the merge writes a price onto the wrong implant. A price on
+    the wrong line is worse than no price at all: it reconciles against the
+    grand total and nobody looks again.
+
+    Position is still the fallback, because an index is only as good as the
+    model that wrote it; a read whose indices are missing or duplicated is
+    merged exactly as it was before.
+    """
+    pkeys = [_line_index(r, i) for i, r in enumerate(plines)]
+    ekeys = [_line_index(r, i) for i, r in enumerate(elines)]
+    usable = (len(set(pkeys)) == len(pkeys)
+              and len(set(ekeys)) == len(ekeys)
+              and bool(set(pkeys) & set(ekeys)))
+    if not usable:
+        if elines and plines and not (set(pkeys) & set(ekeys)):
+            log.warning("line indices of the two reads do not overlap "
+                        "(%s vs %s); merging by position", pkeys, ekeys)
+        pkeys = list(range(len(plines)))
+        ekeys = list(range(len(elines)))
+
+    by_p = dict(zip(pkeys, plines))
+    by_e = dict(zip(ekeys, elines))
+    merged = []
+    for key in sorted(set(by_p) | set(by_e)):
+        p, e = by_p.get(key, {}), by_e.get(key, {})
+        row = {**p, **{k: v for k, v in e.items() if v is not None}}
+        for field in set(p) | set(e):
+            if isinstance(p.get(field), dict) or isinstance(e.get(field), dict):
+                row[field] = _first_non_null(e.get(field), p.get(field))
+        merged.append(row)
+    return merged
+
+
 def merge_reads(primary: dict, escalated: dict) -> dict:
     """Combine two reads of one ticket, escalation first.
 
@@ -437,18 +494,8 @@ def merge_reads(primary: dict, escalated: dict) -> dict:
     for key in ("freight", "grand_total"):
         out[key] = _first_non_null(escalated.get(key), primary.get(key))
 
-    plines = primary.get("lines") or []
-    elines = escalated.get("lines") or []
-    merged = []
-    for i in range(max(len(plines), len(elines))):
-        p = plines[i] if i < len(plines) else {}
-        e = elines[i] if i < len(elines) else {}
-        row = {**p, **{k: v for k, v in e.items() if v is not None}}
-        for key in set(p) | set(e):
-            if isinstance(p.get(key), dict) or isinstance(e.get(key), dict):
-                row[key] = _first_non_null(e.get(key), p.get(key))
-        merged.append(row)
-    out["lines"] = merged
+    out["lines"] = _merge_lines(primary.get("lines") or [],
+                                escalated.get("lines") or [])
     out["error"] = None
     # Both calls were paid for; the merged ticket has to account for both or
     # escalation would look free in the numbers.
@@ -506,6 +553,71 @@ def _b64(img: bytes) -> str:
 
 USER_INSTRUCTION = "Extract the fields as instructed. JSON only."
 
+# Which fields a narrowed re-read is allowed to be asked for. The ladder only
+# ever escalates on VISION_ESCALATE_FIELDS, so this is the same vocabulary the
+# prompt's Shape block uses — a name outside it would ask the model for a key
+# that does not exist, and it would invent one.
+_NARROWABLE = {
+    "entity", "rep", "rep_code", "surgeon", "hospital", "surgery_date",
+    "po_number", "patient_initials", "ref", "lot", "qty", "unit_price",
+    "wasted", "description", "freight", "grand_total",
+}
+
+
+def narrowed_instruction(fields) -> str:
+    """The user turn for a re-read that only needs SOME cells.
+
+    WHY. Every rung re-read the whole ticket and returned the whole JSON even
+    when one cell was red, because this instruction was static. Output tokens
+    are the majority of what an escalated read costs — the image input is fixed
+    at Anthropic's visual-token cap — so asking for less is the one saving that
+    does not trade away reading quality: the model still sees the whole page
+    and can still use the grand total to cross-check a price.
+
+    OMIT, NOT NULL, and that distinction is the whole saving. Null-filling the
+    unasked fields was measured at 90-92% of the full response — the
+    {"value": null, "confidence": "low"} wrapper and the key cost nearly as
+    much as a real answer. Omitting them outright: a 6-line ticket's written
+    JSON goes from ~577 tokens to ~95 when one line field is wanted and ~36
+    when one header field is. The merge already treats a missing key as "no
+    opinion" (_first_non_null over the union of both reads' keys), so omission
+    needs nothing downstream — which is why it is safe to ask for.
+
+    What is NOT measured is the thinking. The hope is that a model asked for
+    one cell deliberates over one cell, and on these models thinking is billed
+    as output and dwarfs the written answer. That is a hypothesis; the written
+    JSON above is the only part of this that has been counted.
+
+    THE LINES SKELETON IS NOT OPTIONAL. The merge pairs rows between the two
+    reads, so a re-read that returns only the rows where the asked-for field
+    was missing would shift every price onto the wrong implant. The
+    instruction demands every line, in order, with its index; `_merge_lines`
+    then checks that rather than trusting it.
+
+    Falls back to the full instruction when the gap set is empty or contains
+    nothing this prompt knows how to ask for — a narrowed read that named no
+    field would get back an empty object.
+    """
+    wanted = sorted({f.strip() for f in (fields or []) if f} & _NARROWABLE)
+    if not wanted:
+        return USER_INSTRUCTION
+    return (
+        "A first reader has already read this ticket. These fields came back "
+        f"empty and are the ONLY ones to read now: {', '.join(wanted)}.\n"
+        "OMIT every other key entirely — do not include it with a null value, "
+        "do not re-read it, and do not restate what another reader found. "
+        "Keep the same object structure and the same key names for what you "
+        "do return.\n"
+        "Return EVERY line of the ticket, in top-to-bottom order, each as an "
+        "object carrying at least its \"index\" — including lines where you "
+        "have nothing to report, which are then just {\"index\": n}. A "
+        "missing line shifts the others and puts a value against the wrong "
+        "implant.\n"
+        "Use the rest of the ticket to make sense of what you are reading — "
+        "the grand total still has to reconcile — but report only the fields "
+        "listed above. JSON only."
+    )
+
 # OpenAI-compatible finish reasons, mapped onto the vocabulary _parse already
 # speaks. One vocabulary, so the truncation check and the refusal check work
 # identically whoever answered.
@@ -517,7 +629,8 @@ _FINISH_REASONS = {
 
 
 def _call_anthropic(img: bytes, media_type: str, probe: bool = False,
-                    model: str | None = None, effort: str | None = None):
+                    model: str | None = None, effort: str | None = None,
+                    instruction: str | None = None):
     """(text, stop_reason, usage) from Anthropic. Transport only."""
     import anthropic
 
@@ -552,7 +665,7 @@ def _call_anthropic(img: bytes, media_type: str, probe: bool = False,
                 {"type": "image", "source": {"type": "base64",
                                              "media_type": media_type,
                                              "data": _b64(img)}},
-                {"type": "text", "text": USER_INSTRUCTION},
+                {"type": "text", "text": instruction or USER_INSTRUCTION},
             ],
         }],
     )
@@ -575,7 +688,8 @@ def _call_anthropic(img: bytes, media_type: str, probe: bool = False,
 
 
 def _call_openrouter(img: bytes, media_type: str, probe: bool = False,
-                     model: str | None = None, effort: str | None = None):
+                     model: str | None = None, effort: str | None = None,
+                     instruction: str | None = None):
     """(text, stop_reason, usage) from OpenRouter. Transport only.
 
     ``effort`` is accepted and IGNORED: the OpenAI chat-completions surface has
@@ -593,7 +707,7 @@ def _call_openrouter(img: bytes, media_type: str, probe: bool = False,
 
     client = openai.OpenAI(api_key=settings.openrouter_api_key,
                            base_url=OPENROUTER_BASE_URL, timeout=180.0)
-    content = [{"type": "text", "text": USER_INSTRUCTION}]
+    content = [{"type": "text", "text": instruction or USER_INSTRUCTION}]
     if not probe:
         content.insert(0, {
             "type": "image_url",
@@ -694,7 +808,8 @@ def _probe_ladder() -> list[dict]:
 
 def extract_handwritten(img_bytes: bytes, media_type: str = "image/jpeg",
                         escalate: bool | dict = False,
-                        effort: str | None = None) -> dict:
+                        effort: str | None = None,
+                        fields=None) -> dict:
     """One call to the configured reader. Returns the per-field result.
 
     ``escalate`` sends the ticket to a stronger reader instead of the primary:
@@ -713,6 +828,11 @@ def extract_handwritten(img_bytes: bytes, media_type: str = "image/jpeg",
     ``effort`` overrides VISION_EFFORT for this one call. It exists for
     scripts/effort_sweep.py, which has to send several levels in one run; the
     pipeline itself passes nothing and takes the setting.
+
+    ``fields`` narrows the read to the cells named, for a rung that is only
+    being paid to fill the gaps the rung before it left — see
+    ``narrowed_instruction``. Everything else is returned null, and the merge
+    keeps what the earlier read found.
     """
     from app.pipeline import tracer
 
@@ -742,7 +862,8 @@ def extract_handwritten(img_bytes: bytes, media_type: str = "image/jpeg",
     model = cfg["model"]
     try:
         text, stop_reason, usage = _TRANSPORTS[cfg["provider"]](
-            img_bytes, media_type, model=model, effort=effort)
+            img_bytes, media_type, model=model, effort=effort,
+            instruction=narrowed_instruction(fields) if fields else None)
 
         # A declined request comes back as a normal 200 with no text, so it
         # would otherwise fall through to the parser and be reported as

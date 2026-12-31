@@ -16,7 +16,7 @@ Last updated: 2026-12-31.
 
 | | |
 |---|---|
-| Version in `main` | **2.38.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.39.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
@@ -138,6 +138,69 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### A rung is asked only for what is still red (2.39.0)
+
+2.38.0 left this as the biggest remaining lever: every rung re-read the whole
+ticket and returned the whole JSON even when one cell was red, because
+`USER_INSTRUCTION` was static on all three. `narrowed_instruction()` now names
+the still-empty fields, and `process_ticket` passes the gaps as they stand when
+each rung's turn comes — not the set the ladder started with. A ticket where
+the primary missed the surgeon and a price, and Sonnet reads the surgeon, asks
+Opus about the price alone.
+
+**OMIT, not null — that distinction is the entire saving, and I had it wrong
+first.** The initial instruction asked for `null` in the unasked fields.
+Measured on a realistic response, that is **90-92% of the full JSON**: the
+`{"value": null, "confidence": "low"}` wrapper plus the key costs nearly what a
+real answer costs. Omitting the keys outright instead:
+
+| Ticket | Full response | One line field | One header field |
+|---|---|---|---|
+| 3 lines | ~357 tok | ~50 | — |
+| 6 lines | ~577 tok | ~95 | ~36 |
+| 10 lines | ~870 tok | ~155 | — |
+
+Omission needs nothing downstream, which is why it is safe to ask for:
+`merge_reads` already treats a missing key as "no opinion", because
+`_first_non_null` runs over the union of both reads' keys and a `.get` miss
+returns None.
+
+**What is NOT measured is the thinking,** and that is the part that would
+actually matter. These models bill thinking as output and it dwarfs the written
+answer, so the hope is that a model asked for one cell deliberates over one
+cell. That is a hypothesis. **The written JSON above is the only thing that has
+been counted** — the real per-call saving needs `/metrics/spend` before and
+after, or a run of `scripts/effort_sweep.py`, which reports output tokens per
+read.
+
+**A latent misalignment bug fell out of doing this, and it was the real find.**
+`merge_reads` paired the two reads' line rows **by position**. If the second
+reader ever returned five rows where the first read six — because it skipped a
+line it could not see, or, after this change, because it answered only where
+the asked-for field exists — then row 0 of the second read is row 3 of the
+first, and the merge writes a price onto the wrong implant. **A price on the
+wrong line is worse than no price: it reconciles against the grand total and
+nobody looks again.** `_merge_lines` now pairs by the `index` the model
+returns, falling back to position when the indices are missing, duplicated or
+non-overlapping (and logging the non-overlapping case). `index` has been in the
+prompt's Shape block since 2.17.0 and was read by nothing until now.
+
+That bug was reachable before this release, not created by it. The narrowing
+would have made it likely rather than possible.
+
+**Tests.** `tests/test_narrowed_reads.py` is 19 cases, and the ones that matter
+are the pairing ones — a short second read, omitted top-level keys, a line
+carrying only an index, duplicate indices, non-overlapping indices, string
+indices, and a line only the second read saw.
+`test_the_gap_set_shrinks_between_rungs_so_opus_is_asked_for_less` is the
+saving stated as a test. 618 passed, 2 skipped.
+
+**Not done:** nothing here has been run against a real ticket. The merge
+behaviour is covered by unit tests, but whether a narrowed instruction makes a
+model read a price *better, worse or the same* is unmeasured, and that is the
+risk worth naming — it is the one change in 2.38.0/2.39.0 that touches what the
+model is asked to do rather than only what it costs.
 
 ### Where the tokens actually go, and the one lever on it (2.38.0)
 

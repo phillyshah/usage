@@ -5,9 +5,22 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.38.0"
+VERSION = "2.39.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.39.0",
+        "date": "2026-12-31",
+        "notes": [
+            "A second or third reader is now asked only about the cells the "
+            "reader before it left empty, instead of re-reading and re-writing "
+            "the whole ticket — the written answer for a six-line ticket drops "
+            "from about 577 tokens to about 95",
+            "Fixed a way a re-read could have put a price against the wrong "
+            "implant: the two reads' lines are now paired by the line number "
+            "on the ticket rather than by their position in the list",
+        ],
+    },
     {
         "version": "2.38.0",
         "date": "2026-12-31",
