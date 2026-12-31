@@ -8,7 +8,7 @@ The user-facing release notes live in `app/version.py` (`CHANGELOG`), which is
 what the app's "What's New" panel reads. Root `CHANGELOG.md` is the formal
 Keep-a-Changelog record and stopped being maintained after 2.0.0.
 
-Last updated: 2026-11-02.
+Last updated: 2026-12-31.
 
 ---
 
@@ -16,7 +16,7 @@ Last updated: 2026-11-02.
 
 | | |
 |---|---|
-| Version in `main` | **2.37.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
+| Version in `main` | **2.38.0**. (2.27.0 was merged and reversed the same day.) **Deployed on the VPS was still 2.26.1 as of 2 Nov** — 2.27.0-2.29.0 land on the next pull |
 | Deployed | **2.19.0** — and every extraction under it was rejected; see the 2.20.0 entry |
 | `EXTRACT_PATIENT_INITIALS` | **true** in the VPS `.env`. As of 2.19.0 this decides whether the two letters are KEPT, not whether they are read |
 | Reader | `VISION_PROVIDER` — **`openrouter` from 2.25.0**. Second readers: **Sonnet then Opus from 2.28.0**, for tickets left with an empty Price/Surgeon/Hospital/Date |
@@ -138,6 +138,83 @@ could turn tracing on first — by the time you want the data, the run that woul
 have produced it is over. One read of /proc/self/statm costs microseconds.
 
 `/diag` also reports `rss_mb` / `peak_mb` against the 3 GB container limit.
+
+### Where the tokens actually go, and the one lever on it (2.38.0)
+
+Ashesh asked whether we use tokens efficiently, saying we keep hitting token
+limits. **Those were spend caps, not token limits** — the OpenRouter $25
+workspace budget and an Anthropic 403. Nothing here is near a context limit:
+the largest request the app sends is ~6,400 input tokens against a 1M window.
+
+**The profile, priced against the published rates fetched 2026-12-31.** Input
+per Anthropic call is fixed and small: ~4,784 image tokens + ~1,624 system
+prompt + 15 instruction. Per 1,000 reads, varying only the output length:
+
+| Rung | 800 out | 1,500 out | 3,000 out |
+|---|---|---|---|
+| Sonnet 5.5/5.6 ($2/$10) | $17.76 | $24.76 | $39.76 |
+| Opus 5.5/5.6 ($4/$20) | $35.52 | $49.52 | $79.52 |
+
+Against **$1.19 per 1,000** for the primary qwen read. One escalation is
+15-65x the primary, so **~90% of the bill is the ladder** and output tokens are
+40-75% of each escalated call. 2.35.0 spent its effort on the image, which is
+~10% of the bill and, as it turns out, capped anyway (below).
+
+**So effort is the lever, and it is now `VISION_EFFORT`.** `high` was
+hardcoded from 2.20.0. It is a deliberate raise — `medium` is the default on
+Opus 5.5/5.6 and Sonnet 5.6 — and effort scales thinking, which is billed as
+output. The default is unchanged, so this release moves no bill by itself.
+
+**It was NOT lowered, and that is the point.** Published curves differ by a
+factor of several between workloads: on coding, Sonnet 5.5 at `medium` scored
+~7 points below `high`; on research, `low` to `high` moved a rubric score
+54.5 -> 57.7 for 3x the money. Reading fixed fields off a form into a fixed
+JSON schema is measured nowhere. Two OOM fixes in this project shipped on
+inference from reading code and the failure came back each time; lowering
+effort on the same reasoning would cost accuracy on the invoice figures. So
+`scripts/effort_sweep.py` exists instead: same real tickets, each level,
+repeats, reporting cost against what each level actually read. **"The curve is
+steep, keep high" is a successful run of it.**
+
+The sweep refuses to spend without `--yes`, prints an estimate first, refuses
+to write its output inside the repo (the files carry read prices, surgeon,
+hospital, dates — `.gitignore` blocks ticket *images*, not that), and drops
+patient initials unless asked. It grades level-vs-level agreement by default
+because there are no golden answers for these tickets; `--golden` scores
+properly against hand-checked values, and only that can show a level reading
+*better*.
+
+**Correction to 2.35.0: `VISION_MAX_EDGE=2400` does not reach the Anthropic
+readers.** Anthropic sizes and bills images in 28x28 patches, capped at 4,784
+visual tokens per page. A letter-aspect ticket hits that cap at ~2,180px on the
+long edge (1685x2180 = 4,758 tokens; 1855x2400 = 5,762, over). The API
+downscales to the cap before reading, so the rungs see ~2,180px — about 17.2px
+of glyph height, not the 18.9 recorded in 2.35.0. Above ~2,180 the setting
+costs nothing extra and gains nothing there. The long-edge limit is 2,576px but
+the token cap binds first. **qwen has its own limits, so the primary read is
+unaffected and the 1600 -> 2400 REF measurement stands for it** — which is the
+read that measurement was taken on. No code change: the setting is right, the
+note about it was wrong.
+
+**Levers deliberately skipped, so nobody re-litigates them.** Prompt caching is
+already correct *and already exhausted* — the prefix is ~1,624 tokens, so
+read-vs-write is fractions of a cent, and the input is a unique image per
+request, which can never cache; the usual #1 cost lever does not apply to this
+workload. The Batch API is 50% off everything and genuinely fits a nightly run
+nobody waits on, but the ladder is sequential and interleaved with assembly,
+OpenRouter has no equivalent, and at ~100 tickets/day the ceiling is a few
+dollars a month — revisit at 10x volume. A Haiku rung is 1/20th of Sonnet but
+unlikely to read what qwen missed; both are small models. Lowering `max_tokens`
+truncates mid-JSON, which is the 2.20.0 failure.
+
+**Open threads.** (1) The escalation rate is still a guess — `/metrics/spend`
+has the real split and would turn the "~90%" above into a measured number.
+(2) Every rung re-reads the whole ticket and returns the whole JSON even when
+one cell is red; `USER_INSTRUCTION` is static on every rung. Naming the still-
+empty fields would cut output tokens, the dominant cost, without touching the
+image. (3) Sonnet 5.6 and Opus 5.6 are the same price as the 5.5 models, so
+moving up is free capability — but the VPS `.env` pin blocks it, and Opus 5.6
+requires 30-day data retention, which is a PHI-posture decision.
 
 ### Triage where the problem appears (2.37.0)
 

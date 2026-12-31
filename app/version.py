@@ -5,9 +5,25 @@ chronological order (newest first). The /version API and the UI "What's New"
 panel both read from here.
 """
 
-VERSION = "2.37.2"
+VERSION = "2.38.0"
 
 CHANGELOG: list[dict] = [
+    {
+        "version": "2.38.0",
+        "date": "2026-12-31",
+        "notes": [
+            "How hard the AI readers think is now a setting (VISION_EFFORT) "
+            "rather than fixed in the code, so it can be measured instead of "
+            "argued about — it is the one setting that moves what the reading "
+            "costs, because the second and third readers' thinking is most of "
+            "their bill",
+            "Added a sweep that reads the same real tickets at each setting "
+            "and reports the cost against what each one actually read, so the "
+            "trade is a number rather than a guess",
+            "Nothing about the reading changed: the default is the same "
+            "setting that has shipped since 2.20.0",
+        ],
+    },
     {
         "version": "2.37.2",
         "date": "2026-12-11",

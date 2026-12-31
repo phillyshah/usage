@@ -123,12 +123,52 @@ re-litigating, and open threads.
 - Bounds are 1200-3600px. Below ~15px of glyph height REF codes lose
   characters; above 2400 nothing has been measured to improve.
 
-## What the AI reader is sent (2.35.0)
+## Token and cost shape (2.38.0) — READ BEFORE ANY "make it cheaper" WORK
+- **Escalation is ~90% of the bill, and OUTPUT TOKENS are most of each
+  escalated call.** Measured against the published rates on 2026-12-31: the
+  primary qwen read is ~$1.19 per 1,000 tickets; one Sonnet rung is
+  $17.76-$39.76 per 1,000 and one Opus rung $35.52-$79.52, the range being the
+  output length. So an escalation costs 15-65x the primary read, and the thing
+  2.35.0 tuned (the image) is ~10% of the bill.
+- **`VISION_EFFORT` (2.38.0) is the only lever on that worth anything.** Effort
+  scales thinking, thinking is billed as output. `high` has shipped since
+  2.20.0 and is a deliberate RAISE — the default on Opus 5.5/5.6 and Sonnet 5.6
+  is `medium`. **Do not lower it on a hunch**: published curves differ by a
+  factor of several between workloads (coding steep, research nearly flat), and
+  field extraction into a fixed JSON schema is measured nowhere. Run
+  `scripts/effort_sweep.py` on real tickets; "the curve is steep, keep high" is
+  a successful result.
+- **Prompt caching is already done and already exhausted.** The system prompt
+  is static, carries `cache_control`, and the image follows it. But the prefix
+  is only ~1,624 tokens, so read-vs-write is fractions of a cent, and the input
+  is a unique image per request, which can never cache. The usual #1 cost lever
+  does not apply to this workload. Nothing to do here.
+- **Ruled out and why:** the Batch API (50% off, but the ladder is sequential
+  and interleaved with assembly, OpenRouter has no equivalent, and at ~100
+  tickets/day the ceiling is a few dollars a month — revisit at 10x volume); a
+  Haiku rung (1/20th of Sonnet, but unlikely to read what qwen missed);
+  lowering `max_tokens` (truncates mid-JSON — that is the 2.20.0 failure).
+- **Sonnet 5.6 / Opus 5.6 are the same price as the 5.5 models** ($2/$10 and
+  $4/$20, same 0.05x cache reads), so moving up is free capability. The VPS
+  `.env` pin blocks it; `ANTHROPIC_MODEL=sonnet` picks it up. Opus 5.6 requires
+  30-day data retention — that is a PHI-posture decision, not a silent switch.
+
+## What the AI reader is sent (2.35.0, corrected in 2.38.0)
 - **`VISION_MAX_EDGE` is 2400, and it is an ACCURACY setting, not a cost one.**
   At the old 1600, a letter page put REF small print at ~12.6px of glyph height
   — the bottom of reliable OCR, and the likely cause of `MO-MSFC-52/MF` being
-  read as `MO-MSC-52/MF`. 2400 gives ~18.9px. Cost: $0.53 -> $1.19 per thousand
-  tickets. Do not lower it to save money without re-checking REF accuracy.
+  read as `MO-MSC-52/MF`. Cost: $0.53 -> $1.19 per thousand tickets. Do not
+  lower it to save money without re-checking REF accuracy.
+- **CORRECTION (2.38.0): 2400 does not reach the Anthropic readers, and the
+  "~18.9px" in the 2.35.0 note was wrong for them.** Anthropic bills and sizes
+  images in 28x28 patches and caps a page at **4,784 visual tokens**. A
+  letter-aspect ticket hits that cap at about **2,180px** on its long edge
+  (1685x2180 = 4,758 tokens; 1855x2400 = 5,762, over the cap), so the API
+  downscales it to ~2180px before reading — about 17.2px of glyph height, not
+  18.9. Setting it above ~2180 costs nothing extra (billing caps too) and gains
+  nothing on the Sonnet/Opus rungs. The long-edge limit is 2,576px but the
+  token cap binds first. qwen has its own limits, so the PRIMARY read is
+  unaffected and the 1600 -> 2400 measurement stands for it.
 - `for_vision(..., native_edge=)` sizes to the real scan where a PDF stretched
   a small one across a big page box. **Not wired for PDFs yet** —
   `process_ticket` doesn't know the original scan size; it needs a migration or

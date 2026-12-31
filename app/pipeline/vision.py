@@ -456,7 +456,33 @@ def merge_reads(primary: dict, escalated: dict) -> dict:
     return out
 
 
-def _request_params(model: str | None = None) -> dict:
+# The levels the API accepts. An unknown string is a 400, and a 400 here empties
+# a whole batch, so a typo in VISION_EFFORT falls back loudly instead of being
+# sent. Ordered cheapest-first; the sweep walks this list.
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+EFFORT_FALLBACK = "high"
+
+
+def effort_level(override: str | None = None) -> str:
+    """Which effort to send: the override, else the setting, else "high".
+
+    Validated rather than trusted. ``VISION_EFFORT=higher`` would otherwise
+    reach the API as a 400 on every single ticket, which is the 2.20.0 failure
+    with a different parameter name.
+    """
+    for candidate in (override, settings.vision_effort):
+        name = (candidate or "").strip().lower()
+        if not name:
+            continue
+        if name in EFFORT_LEVELS:
+            return name
+        log.error("ignoring unknown effort %r (expected one of %s); using %s",
+                  candidate, ", ".join(EFFORT_LEVELS), EFFORT_FALLBACK)
+    return EFFORT_FALLBACK
+
+
+def _request_params(model: str | None = None,
+                    effort: str | None = None) -> dict:
     """The model/thinking/effort parameters, in ONE place.
 
     The preflight below has to send exactly what the real extraction sends, or
@@ -470,7 +496,7 @@ def _request_params(model: str | None = None) -> dict:
         # `{"type": "enabled", "budget_tokens": N}` budget is rejected with a
         # 400 — that shipped once and every call failed for a whole release.
         "thinking": {"type": "adaptive"},
-        "output_config": {"effort": "high"},
+        "output_config": {"effort": effort_level(effort)},
     }
 
 
@@ -491,7 +517,7 @@ _FINISH_REASONS = {
 
 
 def _call_anthropic(img: bytes, media_type: str, probe: bool = False,
-                    model: str | None = None):
+                    model: str | None = None, effort: str | None = None):
     """(text, stop_reason, usage) from Anthropic. Transport only."""
     import anthropic
 
@@ -500,12 +526,12 @@ def _call_anthropic(img: bytes, media_type: str, probe: bool = False,
         client.messages.create(
             max_tokens=1024, timeout=30.0,
             messages=[{"role": "user", "content": "Reply with the word: ok"}],
-            **_request_params(model),
+            **_request_params(model, effort),
         )
         return "", None, {}
 
     resp = client.messages.create(
-        **_request_params(model),
+        **_request_params(model, effort),
         # max_tokens covers thinking AND output together, and an 8000 cap is
         # what is believed to have emptied a whole batch: a longer system
         # prompt bought longer deliberation, the JSON was cut off mid-object,
@@ -549,8 +575,14 @@ def _call_anthropic(img: bytes, media_type: str, probe: bool = False,
 
 
 def _call_openrouter(img: bytes, media_type: str, probe: bool = False,
-                     model: str | None = None):
+                     model: str | None = None, effort: str | None = None):
     """(text, stop_reason, usage) from OpenRouter. Transport only.
+
+    ``effort`` is accepted and IGNORED: the OpenAI chat-completions surface has
+    no such parameter, and the open-weight models behind it do not expose one.
+    Accepted rather than rejected so the two transports stay interchangeable —
+    a caller that had to ask which provider it was talking to before choosing
+    arguments is the shared-failure-handling bug all over again.
 
     OpenRouter implements the OpenAI chat-completions surface, so the official
     OpenAI SDK is the client — pointed at a different base URL. There is no
@@ -661,7 +693,8 @@ def _probe_ladder() -> list[dict]:
 
 
 def extract_handwritten(img_bytes: bytes, media_type: str = "image/jpeg",
-                        escalate: bool | dict = False) -> dict:
+                        escalate: bool | dict = False,
+                        effort: str | None = None) -> dict:
     """One call to the configured reader. Returns the per-field result.
 
     ``escalate`` sends the ticket to a stronger reader instead of the primary:
@@ -676,6 +709,10 @@ def extract_handwritten(img_bytes: bytes, media_type: str = "image/jpeg",
     went wrong carries ``error``, and callers must surface it. A transient
     failure is raised instead, so the ticket is retried rather than recorded as
     empty.
+
+    ``effort`` overrides VISION_EFFORT for this one call. It exists for
+    scripts/effort_sweep.py, which has to send several levels in one run; the
+    pipeline itself passes nothing and takes the setting.
     """
     from app.pipeline import tracer
 
@@ -705,7 +742,7 @@ def extract_handwritten(img_bytes: bytes, media_type: str = "image/jpeg",
     model = cfg["model"]
     try:
         text, stop_reason, usage = _TRANSPORTS[cfg["provider"]](
-            img_bytes, media_type, model=model)
+            img_bytes, media_type, model=model, effort=effort)
 
         # A declined request comes back as a normal 200 with no text, so it
         # would otherwise fall through to the parser and be reported as
